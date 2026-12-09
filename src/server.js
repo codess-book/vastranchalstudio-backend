@@ -1,0 +1,66 @@
+import { env } from './config/env.js';
+import { logger } from './config/logger.js';
+import { connectDatabase, disconnectDatabase } from './config/db.js';
+import { createApp } from './app.js';
+
+const SHUTDOWN_TIMEOUT_MS = 10_000;
+
+let server;
+let shuttingDown = false;
+
+/**
+ * Stops accepting requests, lets in-flight ones finish, closes the database,
+ * then exits. Hosting platforms send SIGTERM on every deploy.
+ */
+async function shutdown(signal, exitCode = 0) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info(`${signal} received, shutting down gracefully`);
+
+  const forceExit = setTimeout(() => {
+    logger.error('Graceful shutdown timed out, forcing exit');
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS);
+  forceExit.unref();
+
+  try {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    await disconnectDatabase();
+    logger.info('Shutdown complete');
+    process.exit(exitCode);
+  } catch (err) {
+    logger.error({ err }, 'Error during shutdown');
+    process.exit(1);
+  }
+}
+
+async function start() {
+  await connectDatabase();
+
+  const app = createApp();
+  server = app.listen(env.port, () => {
+    logger.info(`API listening on http://localhost:${env.port}${env.apiPrefix} [${env.nodeEnv}]`);
+  });
+  server.on('error', (err) => {
+    logger.fatal({ err }, 'HTTP server error');
+    process.exit(1);
+  });
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+
+// A crash in unknown state is unsafe to continue from: log, then restart.
+process.on('unhandledRejection', (reason) => {
+  logger.fatal({ err: reason }, 'Unhandled promise rejection');
+  shutdown('unhandledRejection', 1);
+});
+process.on('uncaughtException', (err) => {
+  logger.fatal({ err }, 'Uncaught exception');
+  process.exit(1);
+});
+
+start().catch((err) => {
+  logger.fatal({ err }, 'Failed to start server');
+  process.exit(1);
+});
