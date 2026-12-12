@@ -1,5 +1,6 @@
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
+import { createBrevoProvider } from './brevo.js';
 
 /**
  * Every email the app sends (team invites, password resets, order mails)
@@ -7,8 +8,8 @@ import { logger } from '../../config/logger.js';
  * feature code. Providers:
  *   console: development. Prints the email (and its links) to the terminal.
  *   memory:  tests. Keeps sent emails in `outbox` to assert on.
- * A real provider (Brevo, Resend, SES) is added here when the client picks
- * one; production refuses to start without it (src/config/env.js).
+ *   brevo:   real delivery (BREVO_API_KEY). Production refuses to start
+ *            with anything else (src/config/env.js).
  */
 
 /** Emails "sent" by the memory provider, newest last. */
@@ -27,6 +28,7 @@ const providers = {
     outbox.push(message);
     return { id: `memory-${outbox.length}` };
   },
+  ...(env.email.brevoApiKey && { brevo: createBrevoProvider({ apiKey: env.email.brevoApiKey }) }),
 };
 
 /**

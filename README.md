@@ -53,7 +53,7 @@ src/
                    requirePermission, adminOrigin
   modules/<name>/  One folder per feature: routes, controller, service, model, schema
   routes/index.js  Mounts every module under API_PREFIX
-  services/email/  sendEmail(): console in development, memory in tests
+  services/email/  sendEmail(): console (dev), memory (tests), brevo (real delivery)
   utils/           AppError, response, schemas, pagination, transaction, crypto
 scripts/           create-owner (first owner), seed-dev (local sample data)
 tests/             Vitest + Supertest; setup/ starts the in-memory replica set

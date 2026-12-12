@@ -57,8 +57,9 @@ const schema = z
     CLOUDINARY_API_SECRET: optionalString,
     CLOUDINARY_FOLDER: z.string().default('vastranchal/dev'),
 
-    // console (development) or memory (tests) until a real provider is chosen.
-    EMAIL_PROVIDER: z.enum(['console', 'memory']).default('console'),
+    // console: printed in the terminal (development). memory: tests. brevo: real delivery.
+    EMAIL_PROVIDER: z.enum(['console', 'memory', 'brevo']).default('console'),
+    BREVO_API_KEY: optionalString,
     EMAIL_FROM: z.string().default('Vastranchal Studio <no-reply@vastranchalstudio.com>'),
 
     LOG_LEVEL: z
@@ -70,6 +71,12 @@ const schema = z
 
     if (cfg.JWT_ACCESS_SECRET === cfg.JWT_REFRESH_SECRET) {
       fail('JWT_REFRESH_SECRET', 'must differ from JWT_ACCESS_SECRET');
+    }
+    if (cfg.EMAIL_PROVIDER === 'brevo' && !cfg.BREVO_API_KEY) {
+      fail('BREVO_API_KEY', 'is required when EMAIL_PROVIDER=brevo');
+    }
+    if (cfg.EMAIL_PROVIDER === 'brevo' && !/<[^>]+@[^>]+>/.test(cfg.EMAIL_FROM)) {
+      fail('EMAIL_FROM', 'must look like: Vastranchal Studio <a-verified-sender@example.com>');
     }
     if (cfg.COOKIE_SAME_SITE === 'none' && !cfg.COOKIE_SECURE) {
       fail('COOKIE_SECURE', 'must be true when COOKIE_SAME_SITE=none');
@@ -142,7 +149,11 @@ export const env = Object.freeze({
     ),
   }),
 
-  email: Object.freeze({ provider: cfg.EMAIL_PROVIDER, from: cfg.EMAIL_FROM }),
+  email: Object.freeze({
+    provider: cfg.EMAIL_PROVIDER,
+    from: cfg.EMAIL_FROM,
+    brevoApiKey: cfg.BREVO_API_KEY,
+  }),
 
   logLevel: cfg.LOG_LEVEL,
 });
