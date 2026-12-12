@@ -12,7 +12,9 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky"
+    "prepare": "husky",
+    "create-owner": "node scripts/create-owner.js",
+    "seed:dev": "node scripts/seed-dev.js"
   },
   "dependencies": {
     "compression": "^1.8.2",

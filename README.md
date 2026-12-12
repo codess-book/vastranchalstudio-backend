@@ -10,6 +10,7 @@ npm install
 cp .env.example .env    # then fill in the secrets
 npm run dev             # http://localhost:5000/api/v1/health
 npm test                # all tests, on a throwaway in-memory database
+npm run seed:dev        # demo team for the admin's dev sign-in buttons (local only)
 ```
 
 Local MongoDB must run as a replica set (`replSetName: rs0` in `mongod.cfg`, then
@@ -26,6 +27,21 @@ Same keys everywhere (see `.env.example`); only the values differ. Production
 secrets never live in a file. `src/config/env.js` validates everything at startup
 and refuses to boot with unsafe production settings.
 
+## Admin team and sign-in
+
+- **First owner** (and only way to add one without the admin): `npm run create-owner -- --name "Full Name" --email owner@example.com`.
+  It prints a one-time link (valid 7 days) where the owner chooses their password, so no
+  password is typed in a terminal. In production run it from the hosting shell.
+- Everyone else is invited from the admin's Team page; the email link works once.
+- Sessions are server-side: the `vs_admin` cookie (httpOnly, path `/api/v1/admin`) holds a
+  random token and only its sha256 is stored. 8 hours, or 7 days with "remember me".
+  Signing out, a password reset or turning sign-in off deletes the sessions at once.
+- Passwords: scrypt (Node built-in), at least 10 characters, never the email. 5 wrong
+  passwords lock that email for 15 minutes; reset links last 30 minutes.
+- Only the admin website (`ADMIN_URL`) may call `/api/v1/admin` from a browser, and every
+  change must carry its Origin header (blocks cross-site request forgery).
+- Emailed links put the secret after `#`, so it never reaches server logs.
+
 ## Structure
 
 ```
@@ -33,11 +49,13 @@ src/
   server.js        Startup, graceful shutdown, crash handlers
   app.js           Express app: security, CORS, logging, routes, errors
   config/          env (validated), logger, database, permissions (roles)
-  middlewares/     errorHandler, notFound, rateLimiter, validate, requirePermission
+  middlewares/     errorHandler, notFound, rateLimiter, validate, requireAdmin,
+                   requirePermission, adminOrigin
   modules/<name>/  One folder per feature: routes, controller, service, model, schema
   routes/index.js  Mounts every module under API_PREFIX
   services/email/  sendEmail(): console in development, memory in tests
-  utils/           AppError, response, schemas, pagination, transaction
+  utils/           AppError, response, schemas, pagination, transaction, crypto
+scripts/           create-owner (first owner), seed-dev (local sample data)
 tests/             Vitest + Supertest; setup/ starts the in-memory replica set
 ```
 

@@ -1,22 +1,31 @@
 import { rateLimit } from 'express-rate-limit';
+import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 
 const options = {
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   handler: (_req, _res, next) => next(AppError.tooManyRequests()),
+  // Tests make many requests from one address; the limits are the library's job.
+  skip: () => env.isTest,
 };
 
-/** Applied to every API route. */
-export const apiLimiter = rateLimit({
-  ...options,
-  windowMs: 15 * 60 * 1000,
-  limit: 300,
-});
+const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
-/** Stricter limit for login, OTP and password routes (used from step 3). */
-export const authLimiter = rateLimit({
+/** Applied to every API route. */
+export const apiLimiter = rateLimit({ ...options, windowMs: FIFTEEN_MINUTES, limit: 300 });
+
+/** Password, invite and OTP routes, per address. */
+export const authLimiter = rateLimit({ ...options, windowMs: FIFTEEN_MINUTES, limit: 10 });
+
+/**
+ * Sign-in, per address: only failed tries count, so a shop where several
+ * people sign in from one connection is never blocked by its own team.
+ * (Each email also locks after 5 wrong passwords.)
+ */
+export const loginLimiter = rateLimit({
   ...options,
-  windowMs: 15 * 60 * 1000,
-  limit: 10,
+  windowMs: FIFTEEN_MINUTES,
+  limit: 20,
+  skipSuccessfulRequests: true,
 });
