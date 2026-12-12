@@ -78,6 +78,7 @@ async function emailInvite(req, member, token) {
     await sendInviteEmail({
       to: member.email,
       name: member.name,
+      role: member.role,
       invitedByName: inviterName(req.admin),
       token,
       days: INVITE_DAYS,

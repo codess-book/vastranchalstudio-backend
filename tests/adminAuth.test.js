@@ -260,7 +260,11 @@ describe('accepting an invite', () => {
       .send({ name: 'Aman Verma', email: 'aman@shop.test', role: 'staff' });
     const token = tokenFrom(outbox[0]);
     expect(outbox[0].text).toContain('http://localhost:5174/invite#');
-    expect(outbox[0].text).toContain('Neha (Owner) added you');
+    expect(outbox[0].text).toContain(
+      'Neha (Owner) has added you to the Vastranchal Studio team as Staff',
+    );
+    expect(outbox[0].subject).toBe('Neha added you to the Vastranchal Studio team');
+    expect(outbox[0].html).toContain('Choose your password');
 
     const check = await browser().post(`${URL}/invite`).send({ token });
     expect(check.body.data).toEqual({ name: 'Aman Verma', email: 'aman@shop.test', role: 'staff' });

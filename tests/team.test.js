@@ -65,6 +65,15 @@ describe('team (owners only)', () => {
     expect(await Activity.countDocuments({ action: 'team.invited' })).toBe(1);
   });
 
+  it('keeps names as plain text in the email', async () => {
+    await ownerBrowser
+      .post(TEAM)
+      .send({ name: 'Aman <b>Bold</b>', email: 'aman@shop.test', role: 'manager' });
+    expect(outbox[0].html).toContain('Aman &lt;b&gt;Bold&lt;/b&gt;'.split(' ')[0]);
+    expect(outbox[0].html).not.toContain('<b>Bold</b>');
+    expect(outbox[0].text).toContain('as Manager');
+  });
+
   it('refuses a bad invite with field codes', async () => {
     const res = await ownerBrowser.post(TEAM).send({ name: 'A', email: 'nope', role: 'boss' });
     expect(res.status).toBe(422);
