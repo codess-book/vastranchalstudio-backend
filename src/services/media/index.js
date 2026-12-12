@@ -20,11 +20,16 @@ export const MEDIA_PURPOSES = Object.freeze([
   'pages',
 ]);
 
+/** The size and quality reels play at: up to 720 px wide, compressed, MP4. */
+export const REEL_VIDEO = 'c_limit,h_1280,q_auto,vc_auto,w_720';
+
 const KINDS = {
   // Very large originals are scaled down on arrival: sharp enough for zoom,
   // without wasting free-plan storage.
   image: { formats: 'jpg,jpeg,png,webp', transformation: 'c_limit,w_2400,h_2400' },
-  video: { formats: 'mp4,mov,webm' },
+  // Reels: Cloudinary makes the phone-sized copy right after upload, so the
+  // first shopper never waits for it (REEL_VIDEO is what the store plays).
+  video: { formats: 'mp4,mov,webm', eager: `${REEL_VIDEO}/mp4`, eager_async: true },
 };
 
 /** Signatures expire quickly on Cloudinary's side (about an hour); ours are per upload. */
@@ -52,12 +57,13 @@ export const folderFor = (purpose) => `${env.cloudinary.folder}/${purpose}`;
  *   POST uploadUrl as multipart form: fields + file.
  */
 export function signUpload({ kind, purpose }) {
-  const { formats, transformation } = KINDS[kind];
+  const { formats, transformation, eager, eager_async } = KINDS[kind];
   const params = {
     timestamp: Math.round(Date.now() / 1000),
     folder: folderFor(purpose),
     allowed_formats: formats,
     ...(transformation && { transformation }),
+    ...(eager && { eager, eager_async }),
   };
   const signature = client().utils.api_sign_request(params, env.cloudinary.apiSecret);
   return {

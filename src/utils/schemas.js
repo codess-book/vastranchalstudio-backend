@@ -71,3 +71,15 @@ export const mediaImage = z
     height: z.number().int().positive().max(20_000).optional(),
   })
   .refine((image) => isOurMedia(image), 'PHOTO_NOT_UPLOADED');
+
+/** A reel video uploaded to our Cloudinary folder. Length and size come from Cloudinary. */
+export const mediaVideo = z
+  .object({
+    url: z.string().max(500),
+    publicId: z.string().max(300),
+    width: z.number().int().positive().max(20_000),
+    height: z.number().int().positive().max(20_000),
+    duration: z.number().min(0).max(36_000),
+    size: z.number().int().min(0),
+  })
+  .refine((video) => isOurMedia(video), 'VIDEO_NOT_UPLOADED');

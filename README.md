@@ -52,7 +52,20 @@ and refuses to boot with unsafe production settings.
   size and format they need (`f_auto,q_auto,w_...`).
 - A file is deleted from Cloudinary when nothing uses it any more (`releaseMedia`), never
   while another product still does (duplicates share photos).
+- Reel videos (up to 60 s, 100 MB): Cloudinary makes a phone-sized copy on upload
+  (`REEL_VIDEO`: 720 px wide, compressed MP4), and the store plays that copy. The cover is
+  a frame from the video, uploaded as a photo.
 - At launch: a new API key for production, and delete the `vastranchal/dev` folder.
+
+## Website content
+
+- Home banners, the lookbook and the pages (about, FAQs, policies) are one document each in
+  `sitecontents`, saved whole from the admin. Reels have their own collection.
+- Until the team first saves a part, the API sends its starting wording
+  (`src/modules/content/defaults/`): policies and FAQs are ready, photos are empty, and the
+  lookbook stays off until it has three looks. **Policies are drafts**: the client (ideally
+  with a lawyer) reviews them before launch.
+- Sample photos, videos and content are only added by `npm run seed:dev`, never in production.
 
 ## Structure
 

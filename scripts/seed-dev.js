@@ -4,9 +4,12 @@
  *    password; add staff from the Team page);
  *  - the sample catalog: categories with size charts, and products whose
  *    photos are uploaded once to Cloudinary's dev folder (re-runs reuse them);
- *  - a few shoppers waiting for sold-out sizes, for the Stock alerts page.
- * Safe to run again: it resets the sample catalog records and leaves everything
- * you added yourself alone.
+ *  - a few shoppers waiting for sold-out sizes, for the Stock alerts page;
+ *  - the website content: home banners, lookbook, pages and reels (sample
+ *    videos uploaded once, like the photos).
+ * Safe to run again: it resets the sample catalog records and leaves products
+ * and categories you added yourself alone. Website content and reels are
+ * reset to the samples.
  *
  *   npm run seed:dev
  *
@@ -22,8 +25,12 @@ import { v2 as cloudinary } from 'cloudinary';
 import { Category } from '../src/modules/catalog/category.model.js';
 import { Product } from '../src/modules/catalog/product.model.js';
 import { StockAlert } from '../src/modules/catalog/stockAlert.model.js';
+import { Reel } from '../src/modules/content/reel.model.js';
+import { mediaIn, SiteContent } from '../src/modules/content/siteContent.model.js';
+import { REEL_VIDEO } from '../src/services/media/index.js';
 import { hashPassword } from '../src/utils/crypto.js';
 import { CATEGORIES, PRODUCTS, stockFor } from './seed/catalog.js';
+import * as content from './seed/content.js';
 
 /* eslint-disable no-console */
 if (!env.isDev || env.mongoUri.startsWith('mongodb+srv://')) {
@@ -72,6 +79,29 @@ async function samplePhoto(name, alt = '') {
     });
   }
   return { ...uploaded.get(name), alt };
+}
+
+const videoDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sample-videos');
+let videoCount = 0;
+
+/** Uploads a sample reel video once, with its phone-sized copy, like the team's uploads. */
+async function sampleVideo(name) {
+  const res = await cloudinary.uploader.upload(path.join(videoDir, `${name}.mp4`), {
+    public_id: `${env.cloudinary.folder}/sample/reels/${name}`,
+    overwrite: false,
+    resource_type: 'video',
+    eager: [{ raw_transformation: REEL_VIDEO, format: 'mp4' }],
+    eager_async: true,
+  });
+  videoCount += 1;
+  return {
+    url: res.secure_url,
+    publicId: res.public_id,
+    width: res.width,
+    height: res.height,
+    duration: Math.round(res.duration ?? 0),
+    size: res.bytes,
+  };
 }
 
 /** Creates the owner login if it isn't there; an existing one (and its password) is left alone. */
@@ -128,13 +158,83 @@ async function seedCatalog() {
   }
 }
 
+async function saveSection(key, data) {
+  await SiteContent.updateOne(
+    { _id: key },
+    { $set: { data, media: [...mediaIn(data)] } },
+    { upsert: true },
+  );
+}
+
+async function seedContent() {
+  const { DEFAULT_HOME, DEFAULT_PAGES } = content;
+  await saveSection('home', {
+    ...DEFAULT_HOME,
+    slides: await Promise.all(
+      content.SLIDES.map(async ({ photo, alt, ...slide }) => ({
+        ...slide,
+        image: await samplePhoto(photo, alt),
+        mobileImage: null,
+        visible: true,
+        startsOn: null,
+        endsOn: null,
+      })),
+    ),
+    edits: await Promise.all(
+      DEFAULT_HOME.edits.map(async (edit) => ({
+        ...edit,
+        image: await samplePhoto(content.EDIT_PHOTOS[edit.id], edit.eyebrow),
+      })),
+    ),
+    story: {
+      ...DEFAULT_HOME.story,
+      image: await samplePhoto(content.STORY_PHOTO, 'Vastranchal studio'),
+    },
+  });
+
+  const { looks, ...intro } = content.LOOKBOOK;
+  await saveSection('lookbook', {
+    visible: true,
+    ...intro,
+    looks: await Promise.all(
+      looks.map(async ({ photo, alt, ...look }) => ({
+        ...look,
+        image: await samplePhoto(photo, alt),
+      })),
+    ),
+  });
+
+  await saveSection('pages', {
+    ...DEFAULT_PAGES,
+    about: {
+      ...DEFAULT_PAGES.about,
+      image: await samplePhoto(content.ABOUT_PHOTO, 'A Vastranchal Studio saree'),
+    },
+  });
+
+  const ids = new Map((await Product.find({}, 'slug').lean()).map((p) => [p.slug, p._id]));
+  await Reel.deleteMany({});
+  for (const [i, { clip, caption, slugs }] of content.REELS.entries()) {
+    await Reel.create({
+      video: await sampleVideo(clip),
+      poster: await samplePhoto(clip, ''),
+      caption,
+      products: slugs.map((slug) => ids.get(slug)).filter(Boolean),
+      visible: true,
+      position: i + 1,
+    });
+  }
+}
+
 await connectDatabase();
 try {
   await seedTeam();
   await seedCatalog();
+  await seedContent();
   console.log(
     `Seeded into ${new URL(env.mongoUri).pathname.slice(1)}: ${TEAM.length} team member, ` +
-      `${CATEGORIES.length} categories, ${PRODUCTS.length} products (${uploaded.size} photos on Cloudinary).`,
+      `${CATEGORIES.length} categories, ${PRODUCTS.length} products, website content and ` +
+      `${content.REELS.length} reels (${uploaded.size} photos, ${videoCount} videos on Cloudinary).`,
   );
 } finally {
   await disconnectDatabase();
