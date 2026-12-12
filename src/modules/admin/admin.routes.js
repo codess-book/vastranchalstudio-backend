@@ -7,6 +7,9 @@ import { requirePermission } from '../../middlewares/requirePermission.js';
 import { validate } from '../../middlewares/validate.js';
 import { sendCreated, sendSuccess } from '../../utils/response.js';
 import { recordActivity } from '../activity/activity.service.js';
+import { categoryRouter } from '../catalog/category.routes.js';
+import { mediaRouter } from '../catalog/media.routes.js';
+import { productRouter, stockRouter } from '../catalog/product.routes.js';
 import * as schemas from './admin.schemas.js';
 import * as auth from './adminAuth.service.js';
 import { clearSessionCookie, createSession, findSession } from './adminSession.js';
@@ -137,3 +140,10 @@ teamRouter.delete('/:id', validate({ params: schemas.memberParams }), async (req
 });
 
 adminRouter.use('/team', teamRouter);
+
+// ── Catalog ─────────────────────────────────────────────────────────────────
+
+adminRouter.use('/categories', categoryRouter);
+adminRouter.use('/media', mediaRouter);
+adminRouter.use('/products', productRouter);
+adminRouter.use(stockRouter);

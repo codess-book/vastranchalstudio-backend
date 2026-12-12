@@ -22,7 +22,8 @@ const activitySchema = new Schema(
     action: { type: String, required: true, maxlength: 60 },
     target: {
       kind: { type: String, required: true, maxlength: 40 },
-      id: { type: Schema.Types.ObjectId, required: true },
+      // A database id, or a web address for things named by one (categories).
+      id: { type: Schema.Types.Mixed, required: true },
     },
     data: { type: Schema.Types.Mixed },
     requestId: { type: String },

@@ -1,8 +1,12 @@
 /**
- * Sample data for development only: the store owner's local login, which
- * the admin's sign-in page offers in development. Safe to run again: it
- * resets this account and leaves everyone else alone. Add staff and
- * managers from the Team page (that tests invites too).
+ * Sample data for development only:
+ *  - the store owner's local login, if missing (an existing one keeps its
+ *    password; add staff from the Team page);
+ *  - the sample catalog: categories with size charts, and products whose
+ *    photos are uploaded once to Cloudinary's dev folder (re-runs reuse them);
+ *  - a few shoppers waiting for sold-out sizes, for the Stock alerts page.
+ * Safe to run again: it resets the sample catalog records and leaves everything
+ * you added yourself alone.
  *
  *   npm run seed:dev
  *
@@ -12,7 +16,14 @@
 import { connectDatabase, disconnectDatabase } from '../src/config/db.js';
 import { env } from '../src/config/env.js';
 import { AdminUser } from '../src/modules/admin/adminUser.model.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { v2 as cloudinary } from 'cloudinary';
+import { Category } from '../src/modules/catalog/category.model.js';
+import { Product } from '../src/modules/catalog/product.model.js';
+import { StockAlert } from '../src/modules/catalog/stockAlert.model.js';
 import { hashPassword } from '../src/utils/crypto.js';
+import { CATEGORIES, PRODUCTS, stockFor } from './seed/catalog.js';
 
 /* eslint-disable no-console */
 if (!env.isDev || env.mongoUri.startsWith('mongodb+srv://')) {
@@ -31,23 +42,99 @@ const TEAM = [
   },
 ];
 
+if (!env.cloudinary.isConfigured) {
+  console.error('seed:dev uploads sample photos: set the CLOUDINARY_* keys in .env first.');
+  process.exit(1);
+}
+cloudinary.config({
+  cloud_name: env.cloudinary.cloudName,
+  api_key: env.cloudinary.apiKey,
+  api_secret: env.cloudinary.apiSecret,
+  secure: true,
+});
+
+const photoDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sample-photos');
+const uploaded = new Map();
+
+/** Uploads a sample photo once; later runs get the existing one back (no extra storage). */
+async function samplePhoto(name, alt = '') {
+  if (!uploaded.has(name)) {
+    const res = await cloudinary.uploader.upload(path.join(photoDir, `${name}.webp`), {
+      public_id: `${env.cloudinary.folder}/sample/${name}`,
+      overwrite: false,
+      resource_type: 'image',
+    });
+    uploaded.set(name, {
+      url: res.secure_url,
+      publicId: res.public_id,
+      width: res.width,
+      height: res.height,
+    });
+  }
+  return { ...uploaded.get(name), alt };
+}
+
+/** Creates the owner login if it isn't there; an existing one (and its password) is left alone. */
+async function seedTeam() {
+  for (const { password, ...person } of TEAM) {
+    if (await AdminUser.exists({ email: person.email })) continue;
+    await AdminUser.create({
+      ...person,
+      status: 'active',
+      passwordHash: await hashPassword(password),
+      joinedAt: new Date(),
+    });
+  }
+}
+
+async function seedCatalog() {
+  for (const [i, { id, cover, ...rest }] of CATEGORIES.entries()) {
+    await Category.findOneAndReplace(
+      { _id: id },
+      {
+        _id: id,
+        ...rest,
+        labelKey: rest.label.toLowerCase(),
+        cover: cover ? await samplePhoto(cover, rest.label) : null,
+        position: i + 1,
+      },
+      { upsert: true },
+    );
+  }
+
+  const day = 86_400_000;
+  for (const [i, { photos, sizes, daysAgo, ...rest }] of PRODUCTS.entries()) {
+    await Product.deleteOne({ slug: rest.slug });
+    const product = await Product.create({
+      ...rest,
+      status: 'active',
+      images: await Promise.all(photos.map((name) => samplePhoto(name, rest.name))),
+      sizes: sizes.map((size, j) => ({ size, stock: stockFor(i, j) })),
+    });
+    const when = new Date(Date.now() - daysAgo * day);
+    await Product.updateOne(
+      { _id: product._id },
+      { $set: { createdAt: when, updatedAt: when } },
+      { timestamps: false },
+    );
+    await StockAlert.deleteMany({ product: product._id });
+    // Shoppers waiting for the first sold-out size of every third product.
+    const soldOut = product.sizes.find((s) => s.stock === 0);
+    if (soldOut && i % 3 === 0) {
+      await StockAlert.create(
+        Array.from({ length: 1 + (i % 4) }, () => ({ product: product._id, size: soldOut.size })),
+      );
+    }
+  }
+}
+
 await connectDatabase();
 try {
-  let owner;
-  for (const { password, status = 'active', ...person } of TEAM) {
-    await AdminUser.deleteOne({ email: person.email });
-    const member = await AdminUser.create({
-      ...person,
-      status,
-      ...(password && { passwordHash: await hashPassword(password), joinedAt: new Date() }),
-      // Its link was never sent, so the invited person just shows as invited.
-      ...(status === 'invited' && { invite: { sentAt: new Date() } }),
-      invitedBy: owner?._id,
-    });
-    owner ??= member;
-  }
+  await seedTeam();
+  await seedCatalog();
   console.log(
-    `Seeded ${TEAM.length} team members into ${new URL(env.mongoUri).pathname.slice(1)}.`,
+    `Seeded into ${new URL(env.mongoUri).pathname.slice(1)}: ${TEAM.length} team member, ` +
+      `${CATEGORIES.length} categories, ${PRODUCTS.length} products (${uploaded.size} photos on Cloudinary).`,
   );
 } finally {
   await disconnectDatabase();

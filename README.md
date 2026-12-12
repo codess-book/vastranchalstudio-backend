@@ -10,7 +10,7 @@ npm install
 cp .env.example .env    # then fill in the secrets
 npm run dev             # http://localhost:5000/api/v1/health
 npm test                # all tests, on a throwaway in-memory database
-npm run seed:dev        # the owner's local login (admin dev sign-in button)
+npm run seed:dev        # local owner login + sample catalog (photos to Cloudinary dev folder)
 ```
 
 Local MongoDB must run as a replica set (`replSetName: rs0` in `mongod.cfg`, then
@@ -41,6 +41,18 @@ and refuses to boot with unsafe production settings.
 - Only the admin website (`ADMIN_URL`) may call `/api/v1/admin` from a browser, and every
   change must carry its Origin header (blocks cross-site request forgery).
 - Emailed links put the secret after `#`, so it never reaches server logs.
+
+## Photos and videos (Cloudinary)
+
+- The admin uploads straight to Cloudinary with a signature from `POST /admin/media/sign`;
+  files never pass through the API. Everything lives under `CLOUDINARY_FOLDER`
+  (`vastranchal/dev` or `vastranchal/prod`), one sub-folder per use.
+- Saved photos must come from that folder (`mediaImage` schema), so no outside image can be
+  put on the store. Store `{ url, publicId, width, height }`; screens ask Cloudinary for the
+  size and format they need (`f_auto,q_auto,w_...`).
+- A file is deleted from Cloudinary when nothing uses it any more (`releaseMedia`), never
+  while another product still does (duplicates share photos).
+- At launch: a new API key for production, and delete the `vastranchal/dev` folder.
 
 ## Structure
 

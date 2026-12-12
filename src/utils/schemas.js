@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { isOurMedia } from '../services/media/index.js';
 
 /**
  * Building blocks for request schemas. Messages are error codes, which the
@@ -55,3 +56,18 @@ export const pageQuery = z.object({
   page: z.coerce.number().int().min(1).catch(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).catch(PAGE_SIZE).default(PAGE_SIZE),
 });
+
+/**
+ * A photo saved on a product, category or page: uploaded to our Cloudinary
+ * folder (src/services/media). Anything else is refused, so no outside
+ * image can be slipped onto the store.
+ */
+export const mediaImage = z
+  .object({
+    url: z.string().max(500),
+    publicId: z.string().max(300),
+    alt: optionalText(160),
+    width: z.number().int().positive().max(20_000).optional(),
+    height: z.number().int().positive().max(20_000).optional(),
+  })
+  .refine((image) => isOurMedia(image), 'PHOTO_NOT_UPLOADED');

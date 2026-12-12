@@ -37,3 +37,12 @@ export async function signedIn(member, password = PASSWORD) {
 
 /** The token from the newest emailed link (after the #). */
 export const tokenFrom = (email) => email.text.match(/#([\w-]+)/)[1];
+
+/** A photo as if uploaded to the test Cloudinary folder. */
+export const photo = (name = 'one', folder = 'categories') => ({
+  url: `https://res.cloudinary.com/test-cloud/image/upload/v1/vastranchal/test/${folder}/${name}.webp`,
+  publicId: `vastranchal/test/${folder}/${name}`,
+  alt: '',
+  width: 1200,
+  height: 1600,
+});
