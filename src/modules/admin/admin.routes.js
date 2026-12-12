@@ -128,6 +128,10 @@ teamRouter.post('/:id/resend', validate({ params: schemas.memberParams }), async
   sendSuccess(res, { data: await team.resendInvite(req, req.params.id) });
 });
 
+teamRouter.post('/:id/link', validate({ params: schemas.memberParams }), async (req, res) => {
+  sendSuccess(res, { data: await team.createInviteLink(req, req.params.id) });
+});
+
 teamRouter.delete('/:id', validate({ params: schemas.memberParams }), async (req, res) => {
   sendSuccess(res, { data: await team.cancelInvite(req, req.params.id) });
 });

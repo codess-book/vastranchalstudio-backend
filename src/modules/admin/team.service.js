@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { ROLES } from '../../config/permissions.js';
 import { AppError } from '../../utils/AppError.js';
@@ -73,6 +74,9 @@ const newInvite = () => {
   };
 };
 
+/** The link itself, for the owner to share on WhatsApp. Only ever shown to owners. */
+const inviteLink = (token) => `${env.adminUrl}/invite#${token}`;
+
 async function emailInvite(req, member, token) {
   try {
     await sendInviteEmail({
@@ -123,7 +127,7 @@ export async function inviteMember(req, { name, email, role }) {
   }
   await log(req, 'team.invited', member, { role });
   const saved = await AdminUser.findById(member._id).populate('invitedBy', 'name').lean();
-  return toMember(saved, req.admin.id);
+  return { ...toMember(saved, req.admin.id), inviteLink: inviteLink(token) };
 }
 
 export async function changeRole(req, id, role) {
@@ -181,7 +185,24 @@ export async function resendInvite(req, id) {
   member.invite = invite;
   await member.save();
   await log(req, 'team.invite_resent', member);
-  return toMember(member.toObject(), req.admin.id);
+  return { ...toMember(member.toObject(), req.admin.id), inviteLink: inviteLink(token) };
+}
+
+/**
+ * A fresh link without an email, for the owner to send on WhatsApp (someone
+ * who rarely checks email). Like resending, the earlier link stops working.
+ */
+export async function createInviteLink(req, id) {
+  const member = await findMember(id);
+  if (member.status !== 'invited') throw refuse('ALREADY_JOINED', 'This person already joined');
+
+  const { token, invite } = newInvite();
+  member.invite = invite;
+  await withTransaction(async (session) => {
+    await member.save({ session });
+    await log(req, 'team.invite_link_created', member, null, session);
+  });
+  return { inviteLink: inviteLink(token), expiresAt: invite.expiresAt };
 }
 
 /** Only a pending invite can be removed; people who joined are turned off instead. */

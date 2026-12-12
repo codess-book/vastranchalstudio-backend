@@ -203,6 +203,33 @@ describe('team (owners only)', () => {
     expect(joined.body.error.code).toBe('ALREADY_JOINED');
   });
 
+  it('gives the owner the link to share, and a fresh one without an email', async () => {
+    const invited = await ownerBrowser
+      .post(TEAM)
+      .send({ name: 'Aman Verma', email: 'aman@shop.test', role: 'staff' });
+    expect(invited.body.data.inviteLink).toBe(
+      `http://localhost:5174/invite#${tokenFrom(outbox[0])}`,
+    );
+
+    const res = await ownerBrowser.post(`${TEAM}/${invited.body.data.id}/link`);
+    expect(res.status).toBe(200);
+    expect(outbox).toHaveLength(1); // no second email
+    const token = res.body.data.inviteLink.split('#')[1];
+    expect(token).not.toBe(tokenFrom(outbox[0]));
+
+    const fresh = await ownerBrowser.post('/api/v1/admin/auth/invite').send({ token });
+    expect(fresh.body.data.email).toBe('aman@shop.test');
+    const emailed = await ownerBrowser
+      .post('/api/v1/admin/auth/invite')
+      .send({ token: tokenFrom(outbox[0]) });
+    expect(emailed.body.error.code).toBe('INVITE_LINK_INVALID');
+
+    const joined = await ownerBrowser.post(`${TEAM}/${owner.id}/link`);
+    expect(joined.body.error.code).toBe('ALREADY_JOINED');
+    // The list never shows links.
+    expect(JSON.stringify((await ownerBrowser.get(TEAM)).body)).not.toContain('invite#');
+  });
+
   it('cancels a pending invite only', async () => {
     const invited = await addMember({
       email: 'new@shop.test',
