@@ -1,8 +1,8 @@
 /**
- * Sample data for development only: the demo team the admin's sign-in page
- * offers in development (owner, manager, staff), plus one turned-off and
- * one invited person to show those states. Safe to run again: it resets
- * these accounts and leaves everyone else alone.
+ * Sample data for development only: the store owner's local login, which
+ * the admin's sign-in page offers in development. Safe to run again: it
+ * resets this account and leaves everyone else alone. Add staff and
+ * managers from the Team page (that tests invites too).
  *
  *   npm run seed:dev
  *
@@ -20,29 +20,15 @@ if (!env.isDev || env.mongoUri.startsWith('mongodb+srv://')) {
   process.exit(1);
 }
 
-// The same demo logins as the admin's sign-in page (development only).
+// The store owner's local login (also the admin's dev sign-in button).
+// Staff and managers are added from the Team page, to test invites.
 const TEAM = [
   {
-    name: 'Neha Kapoor',
+    name: 'Neeru Bhadoria',
     email: 'owner@vastranchal.in',
     role: 'super_admin',
     password: 'Owner@1234',
   },
-  {
-    name: 'Riya Mehta',
-    email: 'manager@vastranchal.in',
-    role: 'manager',
-    password: 'Manager@1234',
-  },
-  { name: 'Aman Verma', email: 'staff@vastranchal.in', role: 'staff', password: 'Staff@1234' },
-  {
-    name: 'Karan Joshi',
-    email: 'former@vastranchal.in',
-    role: 'staff',
-    password: 'Former@1234',
-    status: 'deactivated',
-  },
-  { name: 'Pooja Sharma', email: 'pooja.packing@gmail.com', role: 'staff', status: 'invited' },
 ];
 
 await connectDatabase();

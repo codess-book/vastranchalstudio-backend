@@ -10,7 +10,7 @@ npm install
 cp .env.example .env    # then fill in the secrets
 npm run dev             # http://localhost:5000/api/v1/health
 npm test                # all tests, on a throwaway in-memory database
-npm run seed:dev        # demo team for the admin's dev sign-in buttons (local only)
+npm run seed:dev        # the owner's local login (admin dev sign-in button)
 ```
 
 Local MongoDB must run as a replica set (`replSetName: rs0` in `mongod.cfg`, then
