@@ -49,7 +49,9 @@ export function createApp() {
       origin(origin, callback) {
         // No Origin header: server-to-server calls, health checks, webhooks.
         if (!origin || env.corsOrigins.includes(origin)) return callback(null, true);
-        return callback(AppError.forbidden(`Origin ${origin} is not allowed`));
+        return callback(
+          AppError.forbidden('ORIGIN_NOT_ALLOWED', `Origin ${origin} is not allowed`),
+        );
       },
       credentials: true,
     }),

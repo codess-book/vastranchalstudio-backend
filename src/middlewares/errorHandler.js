@@ -3,38 +3,69 @@ import { ZodError } from 'zod';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 
+/** Schemas use error codes as messages: z.string().min(1, 'FIELD_REQUIRED'). */
+const CODE = /^[A-Z][A-Z0-9_]*$/;
+
+/** Numbers the client needs to fill in the words, e.g. "under {{max}} letters". */
+function paramsOf(issue) {
+  const params = {};
+  if (issue.minimum !== undefined) params.min = Number(issue.minimum);
+  if (issue.maximum !== undefined) params.max = Number(issue.maximum);
+  return Object.keys(params).length ? params : undefined;
+}
+
+function fromZod(err) {
+  const details = err.issues.map((issue) => ({
+    field: issue.path.join('.'),
+    code: CODE.test(issue.message) ? issue.message : 'INVALID_VALUE',
+    message: CODE.test(issue.message) ? undefined : issue.message,
+    params: paramsOf(issue),
+  }));
+  // The first problem leads, so a form can put it under the right field.
+  const [first] = details;
+  return AppError.validation(details, {
+    code: first.code,
+    field: first.field || undefined,
+    params: first.params,
+  });
+}
+
 /**
  * Converts known library errors into AppErrors so clients always get the
  * same error shape:
- *   { success: false, error: { code, message, details? }, requestId }
+ *   { success: false, error: { code, message, field?, params?, details? }, requestId }
  */
 function normalize(err) {
   if (err instanceof AppError) return err;
 
-  if (err instanceof ZodError) {
-    return AppError.validation(
-      err.issues.map((issue) => ({ field: issue.path.join('.'), message: issue.message })),
-    );
-  }
+  if (err instanceof ZodError) return fromZod(err);
 
   if (err instanceof mongoose.Error.ValidationError) {
-    return AppError.validation(
-      Object.values(err.errors).map((e) => ({ field: e.path, message: e.message })),
-    );
+    const details = Object.values(err.errors).map((e) => ({
+      field: e.path,
+      code: 'INVALID_VALUE',
+      message: e.message,
+    }));
+    return AppError.validation(details, { field: details[0]?.field });
   }
 
   if (err instanceof mongoose.Error.CastError) {
-    return AppError.badRequest(`Invalid value for ${err.path}`);
+    return AppError.badRequest('INVALID_ID', `Invalid value for ${err.path}`, { field: err.path });
   }
 
   // Unique index violation, e.g. an email that is already registered.
   if (err?.code === 11000) {
     const fields = Object.keys(err.keyValue ?? {});
-    return AppError.conflict(`${fields.join(', ') || 'Value'} already exists`, { fields });
+    return AppError.conflict('DUPLICATE', `${fields.join(', ') || 'Value'} already exists`, {
+      field: fields[0],
+      details: { fields },
+    });
   }
 
   // Malformed JSON body or body over the size limit (from express.json()).
-  if (err?.type === 'entity.parse.failed') return AppError.badRequest('Malformed JSON body');
+  if (err?.type === 'entity.parse.failed') {
+    return AppError.badRequest('MALFORMED_JSON', 'Malformed JSON body');
+  }
   if (err?.type === 'entity.too.large') {
     return new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large');
   }
@@ -58,6 +89,8 @@ export function errorHandler(err, req, res, _next) {
     error: { code: error.code, message: error.message },
     requestId: req.id,
   };
+  if (error.field) body.error.field = error.field;
+  if (error.params) body.error.params = error.params;
   if (error.details) body.error.details = error.details;
   // Stack traces help locally but must never reach real users.
   if (!known && !env.isProd) body.error.stack = err?.stack;

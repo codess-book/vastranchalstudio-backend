@@ -1,0 +1,57 @@
+import mongoose from 'mongoose';
+import { z } from 'zod';
+
+/**
+ * Building blocks for request schemas. Messages are error codes, which the
+ * clients translate (the admin's errors.json); numbers like `max` travel as
+ * params, so "Keep this under {{max}} letters" fills itself in.
+ */
+
+/** A MongoDB id in a URL or body. */
+export const objectId = z
+  .string()
+  .refine((value) => mongoose.isValidObjectId(value) && /^[a-f\d]{24}$/i.test(value), 'INVALID_ID');
+
+/** Free text: trimmed, required unless .optional(), with a length cap. */
+export const text = (max, { min = 1, required = 'FIELD_REQUIRED' } = {}) =>
+  z.string({ error: required }).trim().min(min, required).max(max, 'TEXT_TOO_LONG');
+
+/** Optional free text: '' and missing both become ''. */
+export const optionalText = (max) =>
+  z.string().trim().max(max, 'TEXT_TOO_LONG').optional().default('');
+
+/** Money is whole rupees everywhere (no paise, no floats). */
+export const rupees = z
+  .number({ error: 'NUMBER_REQUIRED' })
+  .int('NUMBER_WHOLE')
+  .min(0, 'NUMBER_FROM')
+  .max(10_000_000, 'NUMBER_TOO_HIGH');
+
+/** Emails are stored lowercase so lookups and uniqueness are case-free. */
+export const email = z
+  .string({ error: 'EMAIL_REQUIRED' })
+  .trim()
+  .toLowerCase()
+  .min(1, 'EMAIL_REQUIRED')
+  .max(254, 'TEXT_TOO_LONG')
+  .pipe(z.email('EMAIL_FORMAT'));
+
+/** Indian mobile: 10 digits starting 6-9, stored without +91. */
+export const phone = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(/[\s-]/g, '').replace(/^(\+91|91|0)(?=\d{10}$)/, ''))
+  .pipe(z.string().regex(/^[6-9]\d{9}$/, 'PHONE_FORMAT'));
+
+export const pincode = z
+  .string()
+  .trim()
+  .regex(/^[1-9]\d{5}$/, 'PINCODE_FORMAT');
+
+/** ?page=&pageSize= on list endpoints. */
+export const PAGE_SIZE = 25;
+export const MAX_PAGE_SIZE = 100;
+export const pageQuery = z.object({
+  page: z.coerce.number().int().min(1).catch(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).catch(PAGE_SIZE).default(PAGE_SIZE),
+});

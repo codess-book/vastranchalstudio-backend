@@ -6,7 +6,8 @@ import { z } from 'zod';
  * platform there is no file: the same keys are injected as real environment
  * variables, so this code never needs to know which environment it runs in.
  */
-dotenv.config({ quiet: true });
+// Tests set their own values (vitest.config.js), so a developer's .env never leaks in.
+if (process.env.NODE_ENV !== 'test') dotenv.config({ quiet: true });
 
 const csv = z
   .string()
@@ -30,7 +31,14 @@ const schema = z
     PORT: z.coerce.number().int().positive().default(5000),
     API_PREFIX: z.string().startsWith('/').default('/api/v1'),
 
-    MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, 'must be a MongoDB connection string'),
+    MONGODB_URI: z
+      .string()
+      .regex(/^mongodb(\+srv)?:\/\//, 'must be a MongoDB connection string')
+      // Without a name MongoDB silently writes to a database called "test".
+      .refine(
+        (uri) => /^mongodb(\+srv)?:\/\/[^/]+\/[^/?]+/.test(uri),
+        'must name the database, e.g. mongodb://127.0.0.1:27017/vastranchal_dev?replicaSet=rs0',
+      ),
 
     CLIENT_URL: z.url(),
     ADMIN_URL: z.url(),
@@ -49,7 +57,13 @@ const schema = z
     CLOUDINARY_API_SECRET: optionalString,
     CLOUDINARY_FOLDER: z.string().default('vastranchal/dev'),
 
-    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+    // console (development) or memory (tests) until a real provider is chosen.
+    EMAIL_PROVIDER: z.enum(['console', 'memory']).default('console'),
+    EMAIL_FROM: z.string().default('Vastranchal Studio <no-reply@vastranchalstudio.com>'),
+
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
   })
   .superRefine((cfg, ctx) => {
     const fail = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
@@ -68,6 +82,9 @@ const schema = z
       }
       for (const key of ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']) {
         if (!cfg[key]) fail(key, 'is required in production');
+      }
+      if (['console', 'memory'].includes(cfg.EMAIL_PROVIDER)) {
+        fail('EMAIL_PROVIDER', 'production needs a real email provider (invites, password resets)');
       }
       for (const key of ['CLIENT_URL', 'ADMIN_URL']) {
         if (!cfg[key].startsWith('https://')) fail(key, 'must use https in production');
@@ -124,6 +141,8 @@ export const env = Object.freeze({
       cfg.CLOUDINARY_CLOUD_NAME && cfg.CLOUDINARY_API_KEY && cfg.CLOUDINARY_API_SECRET,
     ),
   }),
+
+  email: Object.freeze({ provider: cfg.EMAIL_PROVIDER, from: cfg.EMAIL_FROM }),
 
   logLevel: cfg.LOG_LEVEL,
 });
