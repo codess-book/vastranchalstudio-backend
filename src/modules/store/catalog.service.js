@@ -394,3 +394,14 @@ export async function subscribeStockAlert(slug, { size, phone }) {
   );
   return { subscribed: true };
 }
+
+/** The newest pieces in stock, for "New arrivals" on the home page. */
+export async function newestCards(limit = RELATED_LIMIT) {
+  const { products } = await liveCatalog();
+  const now = Date.now();
+  return products
+    .filter((p) => inStockSizes(p).length > 0)
+    .sort(byDate)
+    .slice(0, limit)
+    .map((p) => toCard(p, now));
+}
