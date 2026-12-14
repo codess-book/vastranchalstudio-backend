@@ -29,3 +29,6 @@ export const loginLimiter = rateLimit({
   limit: 20,
   skipSuccessfulRequests: true,
 });
+
+/** Forms shoppers send without an account (reviews, back-in-stock alerts), per address. */
+export const storeFormLimiter = rateLimit({ ...options, windowMs: FIFTEEN_MINUTES, limit: 20 });

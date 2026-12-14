@@ -67,6 +67,17 @@ and refuses to boot with unsafe production settings.
   with a lawyer) reviews them before launch.
 - Sample photos, videos and content are only added by `npm run seed:dev`, never in production.
 
+## Shop website API (`/api/v1/store`)
+
+- Public, no sign-in. Shows only **live** products in **visible** categories; drafts, hidden
+  products and hidden categories answer 404.
+- Collections: `all`, `ethnic`, `western`, `new-arrivals` (added in the last 30 days),
+  `bestsellers`, `sale` (20%+ off), or a category id. Rules and wording: `src/config/store.js`.
+- Filters (`size`, `color`, `price`, `discount`, `sort`) ignore unknown values, since shoppers
+  share and edit links. A size filter only matches sizes in stock.
+- Reviews are saved as `pending` and shown only once approved (the admin screen comes later).
+  Back-in-stock requests are kept once per phone and size.
+
 ## Structure
 
 ```

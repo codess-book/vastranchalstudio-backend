@@ -1,13 +1,16 @@
 import { Router } from 'express';
 import { adminRouter } from '../modules/admin/admin.routes.js';
 import { healthRouter } from '../modules/health/health.routes.js';
+import { storeRouter } from '../modules/store/store.routes.js';
 
 /**
  * Every v1 route is registered here, one line per area:
  *   /health  uptime checks
+ *   /store   the shop website (public)
  *   /admin   the admin website (team sign-in, then each section)
  */
 export const apiRouter = Router();
 
 apiRouter.use('/health', healthRouter);
+apiRouter.use('/store', storeRouter);
 apiRouter.use('/admin', adminRouter);
