@@ -70,3 +70,8 @@ export const stockAlertBody = z.object({
   size: text(20, { required: 'SIZE_REQUIRED' }),
   phone,
 });
+
+export const couponCheckBody = z.object({
+  code: z.string().trim().min(1, 'COUPON_REQUIRED').max(30),
+  subtotal: z.number().min(0).max(10_000_000),
+});

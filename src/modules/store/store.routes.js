@@ -5,11 +5,29 @@ import { sendCreated, sendSuccess } from '../../utils/response.js';
 import * as catalog from './catalog.service.js';
 import * as content from './content.service.js';
 import * as schemas from './store.schemas.js';
+import * as info from './storeInfo.service.js';
 
 const bySlug = validate({ params: schemas.slugParams });
 
 /** /store: what the shop website reads. Public, no sign-in. */
 export const storeRouter = Router();
+
+storeRouter.get('/settings', async (_req, res) => {
+  sendSuccess(res, { data: await info.storeSettings() });
+});
+
+storeRouter.get('/coupons', async (_req, res) => {
+  sendSuccess(res, { data: await info.bagCoupons() });
+});
+
+storeRouter.post(
+  '/coupons/check',
+  storeFormLimiter,
+  validate({ body: schemas.couponCheckBody }),
+  async (req, res) => {
+    sendSuccess(res, { data: await info.checkCoupon(req.body) });
+  },
+);
 
 storeRouter.get('/home', async (_req, res) => {
   sendSuccess(res, { data: await content.storeHome() });
