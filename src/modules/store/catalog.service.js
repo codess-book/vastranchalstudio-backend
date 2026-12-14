@@ -186,6 +186,7 @@ function describeCollection(slug, categories) {
     slug,
     title: category.label,
     eyebrow: `${category.group} wear`,
+    group: groupSlug(category.group),
     description: category.description,
     related,
   };
@@ -213,15 +214,22 @@ export async function collectionProducts(slug, query) {
 
 /* ---------- Search ---------- */
 
+// Hindi letters can be typed in two ways (e.g. ज़ as one letter or ज + dot), so
+// words are compared in one form.
+const SYNONYMS = new Map(
+  Object.entries(SEARCH_SYNONYMS).map(([from, to]) => [from.normalize('NFC'), to]),
+);
+
 const normalise = (word) => {
-  const w = SEARCH_SYNONYMS[word] ?? word;
+  const w = SYNONYMS.get(word) ?? word;
   return w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
 };
 
 const tokens = (value) =>
   String(value ?? '')
+    .normalize('NFC')
     .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, ' ')
     .split(/\s+/)
     .filter(Boolean)
     .map(normalise);

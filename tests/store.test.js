@@ -103,7 +103,11 @@ describe('store catalogue', () => {
     expect(slugs(await get('new-arrivals'))).not.toContain('blue-cotton-saree');
 
     const sarees = await get('sarees');
-    expect(sarees.body.data.collection).toMatchObject({ title: 'Sarees', eyebrow: 'Ethnic wear' });
+    expect(sarees.body.data.collection).toMatchObject({
+      title: 'Sarees',
+      eyebrow: 'Ethnic wear',
+      group: 'ethnic',
+    });
     expect(sarees.body.data.collection.related.map((r) => r.slug)).toEqual(['sarees']);
 
     expect((await get('hidden-cat')).status).toBe(404);
@@ -137,6 +141,12 @@ describe('store catalogue', () => {
     expect(slugs(await find('linen'))).toEqual(['linen-dress']);
     expect(slugs(await find('banarasi blue'))).toEqual(['blue-cotton-saree']);
     expect(slugs(await find(''))).toEqual([]);
+
+    // Hindi words, including ड़ typed as two characters (ड + dot).
+    expect(slugs(await find('लाल साड़ी'))).toEqual(['red-silk-saree']);
+    expect(slugs(await find('\u0928\u0940\u0932\u0940 \u0938\u093e\u0921\u093c\u0940'))).toEqual([
+      'blue-cotton-saree',
+    ]);
 
     const suggest = await request(app).get(`${API}/search/suggest`).query({ q: 'saree' });
     expect(suggest.body.data).toHaveLength(2);
