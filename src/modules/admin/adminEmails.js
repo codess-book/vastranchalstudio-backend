@@ -1,5 +1,6 @@
 import { env } from '../../config/env.js';
 import { sendEmail } from '../../services/email/index.js';
+import { escape, layout as brandedLayout } from '../../services/email/layout.js';
 
 /**
  * Emails to team members, in English with a Hindi part (the admin speaks
@@ -8,6 +9,9 @@ import { sendEmail } from '../../services/email/index.js';
  * server or in the Referer header, so it stays out of logs and analytics.
  */
 const firstName = (name) => name.split(' ')[0];
+
+const TEAM_FOOTER = 'Vastranchal Studio · team email. Shoppers never get this email.';
+const layout = (parts) => brandedLayout({ ...parts, footer: TEAM_FOOTER });
 
 const ROLES = {
   super_admin: {
@@ -29,37 +33,6 @@ const ROLES = {
     canHi: 'ऑर्डर पैक और शिप करना, रिटर्न संभालना और ग्राहक देखना',
   },
 };
-
-// Names come from people: never put them into HTML unescaped.
-const escape = (value) =>
-  String(value).replace(
-    /[&<>"']/g,
-    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch],
-  );
-
-/** A plain branded layout that renders the same in Gmail, Outlook and phones. */
-function layout({ heading, paragraphs, button, after, hindi }) {
-  const p = (html) =>
-    `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#3b2f2a">${html}</p>`;
-  return `<!DOCTYPE html>
-<html lang="en"><body style="margin:0;padding:24px 12px;background:#f6f1ea;font-family:Arial,Helvetica,sans-serif">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff">
-<tr><td style="background:#211915;padding:22px 28px;color:#e3c993;font-family:Georgia,serif;font-size:20px;letter-spacing:1px">Vastranchal Studio</td></tr>
-<tr><td style="padding:28px">
-<h1 style="margin:0 0 18px;font-family:Georgia,serif;font-weight:normal;font-size:24px;color:#211915">${heading}</h1>
-${paragraphs.map(p).join('\n')}
-<table role="presentation" cellspacing="0" cellpadding="0" style="margin:8px 0 22px"><tr><td style="background:#211915">
-<a href="${escape(button.href)}" style="display:inline-block;padding:13px 26px;color:#e3c993;font-size:15px;text-decoration:none;font-weight:bold">${button.label}</a>
-</td></tr></table>
-<p style="margin:0 0 16px;font-size:12px;line-height:1.6;color:#8a7d75">Button not working? Copy this link into your browser:<br><span style="word-break:break-all">${escape(button.href)}</span></p>
-${after.map(p).join('\n')}
-<div lang="hi" style="margin-top:26px;padding-top:18px;border-top:1px solid #eadfd3">
-${hindi.map(p).join('\n')}
-</div>
-</td></tr>
-<tr><td style="padding:16px 28px;background:#f6f1ea;font-size:12px;color:#8a7d75">Vastranchal Studio · team email. Shoppers never get this email.</td></tr>
-</table></body></html>`;
-}
 
 export function sendInviteEmail({ to, name, role, invitedByName, token, days }) {
   const link = `${env.adminUrl}/invite#${token}`;

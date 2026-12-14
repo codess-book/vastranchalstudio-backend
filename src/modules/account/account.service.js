@@ -1,0 +1,170 @@
+import mongoose from 'mongoose';
+import { logger } from '../../config/logger.js';
+import { AppError } from '../../utils/AppError.js';
+import { hashPassword, hashToken, newToken, verifyPassword } from '../../utils/crypto.js';
+import { createLockout } from '../../utils/lockout.js';
+import { withTransaction } from '../../utils/transaction.js';
+import { sendPasswordResetEmail } from './accountEmails.js';
+import { Customer } from './customer.model.js';
+import { CustomerLoginAttempt } from './customerLoginAttempt.model.js';
+import { endSessions } from './customerSession.js';
+
+export const RESET_MINUTES = 30;
+/** One reset email a minute per person, so the form can't flood an inbox. */
+const RESET_EVERY_MS = 60_000;
+
+const lockout = createLockout(CustomerLoginAttempt);
+
+/** What the shop sees about the signed-in shopper. */
+export const publicCustomer = (c) => ({
+  id: String(c._id),
+  name: c.name,
+  email: c.email,
+  phone: c.phone ?? '',
+  gender: c.gender ?? null,
+  birthday: c.birthday ?? '',
+  hasPassword: Boolean(c.passwordSetAt),
+  createdAt: c.createdAt,
+});
+
+const emailTaken = () =>
+  AppError.conflict('EMAIL_TAKEN', 'An account with this email already exists', {
+    field: 'email',
+  });
+
+const samePassword = (password, email) => password.trim().toLowerCase() === email;
+const passwordIsEmail = () =>
+  AppError.validation(
+    [{ field: 'password', code: 'PASSWORD_IS_EMAIL', message: 'Password is the email' }],
+    { code: 'PASSWORD_IS_EMAIL', field: 'password' },
+  );
+
+const blocked = () =>
+  AppError.forbidden('ACCOUNT_BLOCKED', 'Sign-in is turned off for this account');
+
+export async function register({ name, email, password, phone }) {
+  if (samePassword(password, email)) throw passwordIsEmail();
+  if (await Customer.exists({ email })) throw emailTaken();
+
+  try {
+    return await Customer.create({
+      name,
+      email,
+      ...(phone && { phone }),
+      passwordHash: await hashPassword(password),
+      passwordSetAt: new Date(),
+      lastSignInAt: new Date(),
+    });
+  } catch (err) {
+    // Two sign-ups with the same email at the same moment.
+    if (err?.code === 11000) throw emailTaken();
+    throw err;
+  }
+}
+
+/**
+ * Checks an email and password. One answer for a wrong email or a wrong
+ * password; 5 wrong tries lock the email for 15 minutes.
+ */
+export async function checkPassword({ email, password }) {
+  const attempts = await lockout.check(email);
+
+  const customer = await Customer.findOne({ email }).select('+passwordHash');
+  // An account made with Google has no password, so it can't get past this.
+  const ok = await verifyPassword(password, customer?.passwordHash);
+  if (!ok) await lockout.fail(email, attempts);
+
+  await lockout.clear(email);
+  if (customer.status !== 'active') throw blocked();
+  customer.lastSignInAt = new Date();
+  await customer.save();
+  return customer;
+}
+
+export async function updateProfile(customer, body) {
+  if (body.name !== undefined) customer.name = body.name;
+  if (body.phone !== undefined) customer.phone = body.phone || undefined;
+  if (body.gender !== undefined) customer.gender = body.gender ?? undefined;
+  if (body.birthday !== undefined) customer.birthday = body.birthday || undefined;
+  await customer.save();
+  return customer;
+}
+
+/**
+ * Changes the password (or sets a first one on a Google account) and signs
+ * out every other device, in case someone else knew the old one.
+ */
+export async function changePassword(req, { current, password }) {
+  const customer = await Customer.findById(req.customer._id).select('+passwordHash');
+  if (customer.passwordHash) {
+    const ok = current !== undefined && (await verifyPassword(current, customer.passwordHash));
+    if (!ok) {
+      throw AppError.validation(
+        [{ field: 'current', code: 'CURRENT_PASSWORD_WRONG', message: 'Wrong current password' }],
+        { code: 'CURRENT_PASSWORD_WRONG', field: 'current' },
+      );
+    }
+  }
+  if (samePassword(password, customer.email)) throw passwordIsEmail();
+
+  customer.passwordHash = await hashPassword(password);
+  customer.passwordSetAt = new Date();
+  await withTransaction(async (session) => {
+    await customer.save({ session });
+    await endSessions(customer._id, { keep: req.customerSession._id, session });
+  });
+  return customer;
+}
+
+/** Always succeeds: the answer never says whether the email has an account. */
+export async function requestPasswordReset({ email }) {
+  const customer = await Customer.findOne({ email, status: 'active' });
+  if (!customer) return;
+  const last = customer.passwordReset?.requestedAt;
+  if (last && Date.now() - last.getTime() < RESET_EVERY_MS) return;
+
+  const token = newToken();
+  customer.passwordReset = {
+    tokenHash: hashToken(token),
+    expiresAt: new Date(Date.now() + RESET_MINUTES * 60_000),
+    requestedAt: new Date(),
+  };
+  await customer.save();
+  try {
+    await sendPasswordResetEmail({
+      to: customer.email,
+      name: customer.name,
+      token,
+      minutes: RESET_MINUTES,
+    });
+  } catch (err) {
+    logger.error({ err, customerId: customer.id }, 'Password reset email failed');
+  }
+}
+
+/**
+ * Sets a new password from an emailed link and signs out every device.
+ * Resolves to the shopper, whom the route then signs in on this device.
+ */
+export async function resetPassword({ token, password }) {
+  const customer = await Customer.findOne({
+    'passwordReset.tokenHash': hashToken(token),
+    'passwordReset.expiresAt': mongoose.trusted({ $gt: new Date() }),
+    status: 'active',
+  });
+  if (!customer) {
+    throw AppError.badRequest('RESET_LINK_INVALID', 'This reset link is used or expired');
+  }
+  if (samePassword(password, customer.email)) throw passwordIsEmail();
+
+  customer.passwordHash = await hashPassword(password);
+  customer.passwordSetAt = new Date();
+  customer.passwordReset = undefined;
+  customer.lastSignInAt = new Date();
+  await withTransaction(async (session) => {
+    await customer.save({ session });
+    await endSessions(customer._id, { session });
+    await lockout.clear(customer.email, { session });
+  });
+  return customer;
+}

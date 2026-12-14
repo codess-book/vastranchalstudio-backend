@@ -413,3 +413,37 @@ export async function newestCards(limit = RELATED_LIMIT) {
     .slice(0, limit)
     .map((p) => toCard(p, now));
 }
+
+/* ---------- Wishlist ---------- */
+
+/** Live products matching filter, each with its visible category as `cat`. */
+async function liveByFilter(filter) {
+  const docs = await Product.find({ status: 'active', ...filter }).lean();
+  const cats = await Category.find({
+    _id: mongoose.trusted({ $in: [...new Set(docs.map((p) => p.category))] }),
+    visible: true,
+  }).lean();
+  const byId = new Map(cats.map((c) => [c._id, c]));
+  return docs.filter((p) => byId.has(p.category)).map((p) => ({ ...p, cat: byId.get(p.category) }));
+}
+
+/** slug -> product id for the live products among these slugs. */
+export async function liveIdsBySlug(slugs) {
+  const products = await liveByFilter({ slug: mongoose.trusted({ $in: slugs }) });
+  return new Map(products.map((p) => [p.slug, p._id]));
+}
+
+/**
+ * Cards for these product ids, in the same order. Products taken off the
+ * shop (draft, archived, hidden category) are left out but not forgotten:
+ * they come back if the product goes live again.
+ */
+export async function cardsByIds(ids) {
+  const products = await liveByFilter({ _id: mongoose.trusted({ $in: ids }) });
+  const byId = new Map(products.map((p) => [String(p._id), p]));
+  const now = Date.now();
+  return ids
+    .map((id) => byId.get(String(id)))
+    .filter(Boolean)
+    .map((p) => toCard(p, now));
+}

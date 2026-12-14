@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { logger } from '../../config/logger.js';
 import { AppError } from '../../utils/AppError.js';
 import { hashPassword, hashToken, newToken, verifyPassword } from '../../utils/crypto.js';
+import { createLockout } from '../../utils/lockout.js';
 import { withTransaction } from '../../utils/transaction.js';
 import { recordActivity } from '../activity/activity.service.js';
 import { sendPasswordResetEmail } from './adminEmails.js';
@@ -9,8 +10,6 @@ import { endAllSessions } from './adminSession.js';
 import { AdminUser } from './adminUser.model.js';
 import { LoginAttempt } from './loginAttempt.model.js';
 
-export const MAX_ATTEMPTS = 5;
-export const LOCK_MINUTES = 15;
 export const RESET_MINUTES = 30;
 /** One reset email a minute per person, so the form can't flood an inbox. */
 const RESET_EVERY_MS = 60_000;
@@ -26,51 +25,7 @@ export const publicUser = (admin) => ({
   role: admin.role,
 });
 
-async function activeAttempts(email) {
-  const record = await LoginAttempt.findOne({ email }).lean();
-  return record && record.expireAt > new Date() ? record : null;
-}
-
-function lockedError(until) {
-  const minutes = Math.max(1, Math.ceil((until - Date.now()) / MINUTE));
-  return AppError.tooManyRequests('TOO_MANY_ATTEMPTS', 'Too many sign-in attempts', {
-    params: { count: minutes },
-  });
-}
-
-/** Counts a wrong password and throws the answer: tries left, or locked. */
-async function failAttempt(email, previous) {
-  const window = later(LOCK_MINUTES * MINUTE);
-  // After a lock ends, or a quiet 15 minutes, counting starts again.
-  const update =
-    previous && !previous.lockedUntil
-      ? { $inc: { count: 1 }, $set: { expireAt: window } }
-      : { $set: { count: 1, lockedUntil: null, expireAt: window } };
-
-  let record;
-  try {
-    record = await LoginAttempt.findOneAndUpdate({ email }, update, {
-      upsert: true,
-      returnDocument: 'after',
-    });
-  } catch (err) {
-    // Two wrong tries at the same moment both tried to create the record.
-    if (err?.code !== 11000) throw err;
-    record = await LoginAttempt.findOneAndUpdate(
-      { email },
-      { $inc: { count: 1 }, $set: { expireAt: window } },
-      { returnDocument: 'after' },
-    );
-  }
-
-  if (record.count >= MAX_ATTEMPTS) {
-    await LoginAttempt.updateOne({ email }, { lockedUntil: window, expireAt: window });
-    throw lockedError(window);
-  }
-  throw AppError.unauthorized('WRONG_PASSWORD', 'Email or password is incorrect', {
-    params: { attemptsLeft: MAX_ATTEMPTS - record.count },
-  });
-}
+const lockout = createLockout(LoginAttempt);
 
 /**
  * Checks an email and password. One answer for a wrong email or a wrong
@@ -79,15 +34,14 @@ async function failAttempt(email, previous) {
  * or ACCOUNT_DEACTIVATED.
  */
 export async function checkPassword({ email, password }) {
-  const attempts = await activeAttempts(email);
-  if (attempts?.lockedUntil > new Date()) throw lockedError(attempts.lockedUntil);
+  const attempts = await lockout.check(email);
 
   const admin = await AdminUser.findOne({ email }).select('+passwordHash');
   // Invited people have no password yet, so they can't get past this.
   const ok = await verifyPassword(password, admin?.passwordHash);
-  if (!ok) await failAttempt(email, attempts);
+  if (!ok) await lockout.fail(email, attempts);
 
-  await LoginAttempt.deleteOne({ email });
+  await lockout.clear(email);
   if (admin.status !== 'active') {
     throw AppError.forbidden('ACCOUNT_DEACTIVATED', 'Sign-in is turned off for this account');
   }
@@ -139,7 +93,7 @@ export async function resetPassword(req, { token, password }) {
   await withTransaction(async (session) => {
     await admin.save({ session });
     await endAllSessions(admin._id, { session });
-    await LoginAttempt.deleteOne({ email: admin.email }, { session });
+    await lockout.clear(admin.email, { session });
     await recordActivity(
       { id: req.id, admin: { id: admin._id } },
       { action: 'admin.password_reset', target: { kind: 'admin', id: admin._id } },
