@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { v2 as cloudinary } from 'cloudinary';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
@@ -55,18 +56,24 @@ export const folderFor = (purpose) => `${env.cloudinary.folder}/${purpose}`;
 /**
  * What the browser needs to upload one file to Cloudinary itself:
  *   POST uploadUrl as multipart form: fields + file.
+ * We name the file, so we know its publicId before it arrives (and can
+ * remove it later if it's never saved).
  */
 export function signUpload({ kind, purpose }) {
   const { formats, transformation, eager, eager_async } = KINDS[kind];
+  const folder = folderFor(purpose);
+  const name = randomBytes(10).toString('hex');
   const params = {
     timestamp: Math.round(Date.now() / 1000),
-    folder: folderFor(purpose),
+    folder,
+    public_id: name,
     allowed_formats: formats,
     ...(transformation && { transformation }),
     ...(eager && { eager, eager_async }),
   };
   const signature = client().utils.api_sign_request(params, env.cloudinary.apiSecret);
   return {
+    publicId: `${folder}/${name}`,
     uploadUrl: `https://api.cloudinary.com/v1_1/${env.cloudinary.cloudName}/${kind}/upload`,
     fields: { ...params, api_key: env.cloudinary.apiKey, signature },
   };
@@ -104,14 +111,16 @@ export const storage = {
  * the free plan's storage for real photos. Runs after the change is saved;
  * a failure is logged and never fails the request.
  */
+/** Whether anything saved (a product, a page, a reel...) uses this file. */
+export async function isMediaUsed(publicId) {
+  return (await Promise.all(users.map((isUsing) => isUsing(publicId)))).some(Boolean);
+}
+
 export async function releaseMedia(items) {
   for (const { publicId, kind = 'image' } of items) {
     if (!publicId) continue;
     try {
-      const stillUsed = (await Promise.all(users.map((isUsing) => isUsing(publicId)))).some(
-        Boolean,
-      );
-      if (!stillUsed) await storage.destroy(publicId, kind);
+      if (!(await isMediaUsed(publicId))) await storage.destroy(publicId, kind);
     } catch (err) {
       logger.warn({ err, publicId }, 'Could not remove an unused file from Cloudinary');
     }

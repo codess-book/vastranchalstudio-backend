@@ -8,6 +8,7 @@ import {
 } from '../../config/content.js';
 import { releaseMedia } from '../../services/media/index.js';
 import { AppError } from '../../utils/AppError.js';
+import { todayInIndia } from '../../utils/dates.js';
 import { recordActivity } from '../activity/activity.service.js';
 import { DEFAULTS } from './defaults/index.js';
 import { mediaIn, SiteContent } from './siteContent.model.js';
@@ -49,10 +50,6 @@ function moved(list, id, by) {
 }
 
 /* ---------- Home banners ---------- */
-
-/** Today in India, as "2026-12-25": slide dates are Indian calendar days. */
-export const todayInIndia = (now = Date.now()) =>
-  new Date(now + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 /** Whether a slide shows on the store today. */
 export function slideIsLive(slide, today = todayInIndia()) {

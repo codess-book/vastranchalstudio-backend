@@ -11,6 +11,8 @@ import { categoryRouter } from '../catalog/category.routes.js';
 import { mediaRouter } from '../catalog/media.routes.js';
 import { productRouter, stockRouter } from '../catalog/product.routes.js';
 import { contentRouter } from '../content/content.routes.js';
+import { couponRouter } from '../coupons/coupon.routes.js';
+import { settingsRouter } from '../settings/settings.routes.js';
 import * as schemas from './admin.schemas.js';
 import * as auth from './adminAuth.service.js';
 import { clearSessionCookie, createSession, findSession } from './adminSession.js';
@@ -152,3 +154,8 @@ adminRouter.use(stockRouter);
 // ── Website content ─────────────────────────────────────────────────────────
 
 adminRouter.use(contentRouter);
+
+// ── Store settings and coupons ──────────────────────────────────────────────
+
+adminRouter.use('/settings', settingsRouter);
+adminRouter.use('/coupons', couponRouter);

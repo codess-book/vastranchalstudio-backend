@@ -6,9 +6,12 @@ import { AppError } from '../utils/AppError.js';
 /** Schemas use error codes as messages: z.string().min(1, 'FIELD_REQUIRED'). */
 const CODE = /^[A-Z][A-Z0-9_]*$/;
 
-/** Numbers the client needs to fill in the words, e.g. "under {{max}} letters". */
+/**
+ * Numbers the client needs to fill in the words, e.g. "under {{max}} letters".
+ * A refine can send its own: .refine(fn, { message: 'NUMBER_BETWEEN', params: { min, max } }).
+ */
 function paramsOf(issue) {
-  const params = {};
+  const params = { ...issue.params };
   if (issue.minimum !== undefined) params.min = Number(issue.minimum);
   if (issue.maximum !== undefined) params.max = Number(issue.maximum);
   return Object.keys(params).length ? params : undefined;

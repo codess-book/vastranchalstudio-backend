@@ -6,7 +6,8 @@
  *    photos are uploaded once to Cloudinary's dev folder (re-runs reuse them);
  *  - a few shoppers waiting for sold-out sizes, for the Stock alerts page;
  *  - the website content: home banners, lookbook, pages and reels (sample
- *    videos uploaded once, like the photos).
+ *    videos uploaded once, like the photos);
+ *  - sample discount codes (store settings keep their defaults until saved).
  * Safe to run again: it resets the sample catalog records and leaves products
  * and categories you added yourself alone. Website content and reels are
  * reset to the samples.
@@ -26,11 +27,14 @@ import { Category } from '../src/modules/catalog/category.model.js';
 import { Product } from '../src/modules/catalog/product.model.js';
 import { StockAlert } from '../src/modules/catalog/stockAlert.model.js';
 import { Reel } from '../src/modules/content/reel.model.js';
+import { Coupon } from '../src/modules/coupons/coupon.model.js';
+import { todayInIndia } from '../src/utils/dates.js';
 import { mediaIn, SiteContent } from '../src/modules/content/siteContent.model.js';
 import { REEL_VIDEO } from '../src/services/media/index.js';
 import { hashPassword } from '../src/utils/crypto.js';
 import { CATEGORIES, PRODUCTS, stockFor } from './seed/catalog.js';
 import * as content from './seed/content.js';
+import { COUPONS } from './seed/coupons.js';
 
 /* eslint-disable no-console */
 if (!env.isDev || env.mongoUri.startsWith('mongodb+srv://')) {
@@ -226,15 +230,30 @@ async function seedContent() {
   }
 }
 
+/** The sample codes are reset; codes you added yourself are left alone. */
+async function seedCoupons() {
+  const day = (offset) =>
+    offset === undefined ? null : todayInIndia(Date.now() + offset * 86_400_000);
+  for (const { starts, ends, ...c } of COUPONS) {
+    await Coupon.findOneAndReplace(
+      { code: c.code },
+      { value: 0, maxDiscount: null, minOrder: 0, ...c, startsOn: day(starts), endsOn: day(ends) },
+      { upsert: true },
+    );
+  }
+}
+
 await connectDatabase();
 try {
   await seedTeam();
   await seedCatalog();
   await seedContent();
+  await seedCoupons();
   console.log(
     `Seeded into ${new URL(env.mongoUri).pathname.slice(1)}: ${TEAM.length} team member, ` +
       `${CATEGORIES.length} categories, ${PRODUCTS.length} products, website content and ` +
-      `${content.REELS.length} reels (${uploaded.size} photos, ${videoCount} videos on Cloudinary).`,
+      `${content.REELS.length} reels, ${COUPONS.length} coupons ` +
+      `(${uploaded.size} photos, ${videoCount} videos on Cloudinary).`,
   );
 } finally {
   await disconnectDatabase();
