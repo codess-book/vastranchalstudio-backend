@@ -66,6 +66,12 @@ const customerSchema = new Schema(
       validate: [(list) => list.length <= MAX_ADDRESSES, 'ADDRESS_LIMIT'],
     },
     wishlist: { type: [wishlistItemSchema], default: [] },
+    // The "confirm your email" link sent after sign-up.
+    emailVerify: {
+      tokenHash: { type: String, select: false },
+      expiresAt: { type: Date },
+      sentAt: { type: Date },
+    },
     passwordReset: {
       // sha256 of the emailed link's token: a database leak gives no working links.
       tokenHash: { type: String, select: false },
@@ -84,6 +90,7 @@ customerSchema.index(
   { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } },
 );
 customerSchema.index({ 'passwordReset.tokenHash': 1 }, { sparse: true });
+customerSchema.index({ 'emailVerify.tokenHash': 1 }, { sparse: true });
 customerSchema.index({ 'wishlist.product': 1 });
 
 export const Customer = mongoose.model('Customer', customerSchema);

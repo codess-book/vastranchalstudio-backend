@@ -2,6 +2,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Customer } from '../src/modules/account/customer.model.js';
 import { CustomerSession } from '../src/modules/account/customerSession.model.js';
+import { outbox } from '../src/services/email/index.js';
 import { AppError } from '../src/utils/AppError.js';
 import { app } from './helpers/admin.js';
 
@@ -55,12 +56,14 @@ describe('continue with Google', () => {
     expect(await Customer.countDocuments()).toBe(1);
   });
 
-  it('links an account whose email was proved and keeps its password', async () => {
+  it('links an account whose email was confirmed and keeps its password', async () => {
     const agent = shop();
     await agent
       .post(`${URL}/register`)
       .send({ name: 'Priya', email: 'priya@gmail.test', password: 'her own password' });
-    await Customer.updateOne({}, { emailVerifiedAt: new Date() });
+    // She clicked the "confirm your email" link.
+    const token = outbox[0].text.match(/#([\w-]+)/)[1];
+    await shop().post(`${URL}/email/verify`).send({ token });
 
     const res = await continueWithGoogle();
     expect(res.body.data.user).toMatchObject({ hasPassword: true, hasGoogle: true });

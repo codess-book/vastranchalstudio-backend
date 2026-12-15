@@ -36,6 +36,7 @@ accountRouter.post(
   async (req, res) => {
     const customer = await account.register(req.body);
     await startSession(req, res, customer);
+    await account.sendEmailVerification(customer);
     sendCreated(res, signedIn(customer));
   },
 );
@@ -90,6 +91,20 @@ accountRouter.post(
   },
 );
 
+// From the emailed link; works on any device, signed in or not.
+accountRouter.post(
+  '/email/verify',
+  authLimiter,
+  validate({ body: schemas.verifyEmailBody }),
+  async (req, res) => {
+    const customer = await account.verifyEmail(req.body);
+    const own = req.customer && String(req.customer._id) === String(customer._id);
+    sendSuccess(res, {
+      data: { verified: true, user: own ? account.publicCustomer(customer) : null },
+    });
+  },
+);
+
 /** Signed out is a normal answer here, not an error: the shop asks on every visit. */
 accountRouter.get('/me', (req, res) => {
   sendSuccess(res, { data: { user: req.customer ? account.publicCustomer(req.customer) : null } });
@@ -101,6 +116,12 @@ accountRouter.use(requireCustomer);
 
 accountRouter.patch('/me', validate({ body: schemas.profileBody }), async (req, res) => {
   sendSuccess(res, { data: signedIn(await account.updateProfile(req.customer, req.body)) });
+});
+
+accountRouter.post('/me/email/verify', authLimiter, async (req, res) => {
+  sendSuccess(res, {
+    data: await account.sendEmailVerification(req.customer, { resend: true }),
+  });
 });
 
 accountRouter.post(

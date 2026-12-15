@@ -5,7 +5,7 @@ import { hashPassword, hashToken, newToken, verifyPassword } from '../../utils/c
 import { createLockout } from '../../utils/lockout.js';
 import { withTransaction } from '../../utils/transaction.js';
 import { verifyGoogleCredential } from '../../services/google/index.js';
-import { sendPasswordResetEmail } from './accountEmails.js';
+import { sendPasswordResetEmail, sendVerifyEmail } from './accountEmails.js';
 import { Customer } from './customer.model.js';
 import { CustomerLoginAttempt } from './customerLoginAttempt.model.js';
 import { endSessions } from './customerSession.js';
@@ -13,6 +13,10 @@ import { endSessions } from './customerSession.js';
 export const RESET_MINUTES = 30;
 /** One reset email a minute per person, so the form can't flood an inbox. */
 const RESET_EVERY_MS = 60_000;
+
+export const VERIFY_HOURS = 24;
+/** One "confirm your email" email a minute per person. */
+const VERIFY_EVERY_MS = 60_000;
 
 const lockout = createLockout(CustomerLoginAttempt);
 
@@ -26,6 +30,7 @@ export const publicCustomer = (c) => ({
   birthday: c.birthday ?? '',
   hasPassword: Boolean(c.passwordSetAt),
   hasGoogle: Boolean(c.googleId),
+  emailVerified: Boolean(c.emailVerifiedAt),
   createdAt: c.createdAt,
 });
 
@@ -228,5 +233,57 @@ export async function googleSignIn({ credential }) {
     await customer.save({ session });
     if (unproved) await endSessions(customer._id, { session });
   });
+  return customer;
+}
+
+/**
+ * Emails the "confirm your email" link (after sign-up, or when the shopper
+ * asks again). Never fails the request: a mail problem is only logged.
+ * Throws VERIFY_EMAIL_TOO_SOON when asked again within a minute.
+ */
+export async function sendEmailVerification(customer, { resend = false } = {}) {
+  if (customer.emailVerifiedAt) return { sent: false, verified: true };
+  const last = customer.emailVerify?.sentAt;
+  const wait = last ? VERIFY_EVERY_MS - (Date.now() - last.getTime()) : 0;
+  if (wait > 0) {
+    if (!resend) return { sent: false };
+    throw AppError.tooManyRequests('VERIFY_EMAIL_TOO_SOON', 'Wait a minute before asking again', {
+      params: { count: Math.ceil(wait / 1000) },
+    });
+  }
+
+  const token = newToken();
+  customer.emailVerify = {
+    tokenHash: hashToken(token),
+    expiresAt: new Date(Date.now() + VERIFY_HOURS * 3_600_000),
+    sentAt: new Date(),
+  };
+  await customer.save();
+  try {
+    await sendVerifyEmail({
+      to: customer.email,
+      name: customer.name,
+      token,
+      hours: VERIFY_HOURS,
+    });
+  } catch (err) {
+    logger.error({ err, customerId: customer.id }, 'Verify email failed');
+  }
+  return { sent: true };
+}
+
+/** The link from the email: marks the email as the shopper's. Works signed in or out. */
+export async function verifyEmail({ token }) {
+  const customer = await Customer.findOne({
+    'emailVerify.tokenHash': hashToken(token),
+    'emailVerify.expiresAt': mongoose.trusted({ $gt: new Date() }),
+    status: 'active',
+  });
+  if (!customer) {
+    throw AppError.badRequest('VERIFY_LINK_INVALID', 'This link is used or expired');
+  }
+  customer.emailVerifiedAt ??= new Date();
+  customer.emailVerify = undefined;
+  await customer.save();
   return customer;
 }

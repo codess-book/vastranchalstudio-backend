@@ -4,7 +4,7 @@ import { Customer } from '../src/modules/account/customer.model.js';
 import { CustomerSession } from '../src/modules/account/customerSession.model.js';
 import { Category } from '../src/modules/catalog/category.model.js';
 import { Product } from '../src/modules/catalog/product.model.js';
-import { outbox } from '../src/services/email/index.js';
+import { clearOutbox, outbox } from '../src/services/email/index.js';
 import { verifyPassword } from '../src/utils/crypto.js';
 import { app, browser as adminBrowser, photo, tokenFrom } from './helpers/admin.js';
 
@@ -264,6 +264,7 @@ describe('profile and password', () => {
 describe('forgot password', () => {
   it('emails a link (English and Hindi), resets once, signs in and out everywhere', async () => {
     const { agent } = await signUp();
+    clearOutbox(); // the "confirm your email" email
     const res = await shop().post(`${URL}/password/forgot`).send({ email: 'PRIYA@mail.test' });
     expect(res.body.data.sent).toBe(true);
     expect(outbox).toHaveLength(1);
@@ -462,5 +463,79 @@ describe('wishlist', () => {
     const res = await agent.put(`${URL}/wishlist/red-saree`);
     expect(res.status).toBe(422);
     expect(codeOf(res)).toBe('WISHLIST_FULL');
+  });
+});
+
+describe('confirm your email', () => {
+  it('emails a link at sign-up that confirms the email, once, on any device', async () => {
+    const { agent, user } = await signUp();
+    expect(user.emailVerified).toBe(false);
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0].to).toBe('priya@mail.test');
+    expect(outbox[0].subject).toContain('Confirm your email');
+    expect(outbox[0].text).toContain('http://localhost:5173/verify-email#');
+    expect(outbox[0].text).toContain('नमस्ते Priya');
+
+    const token = tokenFrom(outbox[0]);
+    // Opened on another device, signed out: confirmed, but no account details shared.
+    const res = await shop().post(`${URL}/email/verify`).send({ token });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ verified: true, user: null });
+    expect((await agent.get(`${URL}/me`)).body.data.user.emailVerified).toBe(true);
+
+    const again = await agent.post(`${URL}/email/verify`).send({ token });
+    expect(codeOf(again)).toBe('VERIFY_LINK_INVALID');
+  });
+
+  it('answers with the shopper when opened where they are signed in', async () => {
+    const { agent } = await signUp();
+    const res = await agent.post(`${URL}/email/verify`).send({ token: tokenFrom(outbox[0]) });
+    expect(res.body.data.user).toMatchObject({ email: 'priya@mail.test', emailVerified: true });
+  });
+
+  it('sends again when asked, at most once a minute, and not once confirmed', async () => {
+    const { agent } = await signUp();
+    const soon = await agent.post(`${URL}/me/email/verify`);
+    expect(soon.status).toBe(429);
+    expect(codeOf(soon)).toBe('VERIFY_EMAIL_TOO_SOON');
+
+    await Customer.updateOne({}, { 'emailVerify.sentAt': new Date(Date.now() - 61_000) });
+    const resent = await agent.post(`${URL}/me/email/verify`);
+    expect(resent.body.data).toEqual({ sent: true });
+    expect(outbox).toHaveLength(2);
+    // Only the newest link works.
+    expect(
+      codeOf(
+        await shop()
+          .post(`${URL}/email/verify`)
+          .send({ token: tokenFrom(outbox[0]) }),
+      ),
+    ).toBe('VERIFY_LINK_INVALID');
+    await shop()
+      .post(`${URL}/email/verify`)
+      .send({ token: tokenFrom(outbox[1]) });
+
+    const done = await agent.post(`${URL}/me/email/verify`);
+    expect(done.body.data).toEqual({ sent: false, verified: true });
+    expect(outbox).toHaveLength(2);
+  });
+
+  it('refuses an expired link', async () => {
+    await signUp();
+    await Customer.updateOne({}, { 'emailVerify.expiresAt': new Date(Date.now() - 1000) });
+    const res = await shop()
+      .post(`${URL}/email/verify`)
+      .send({ token: tokenFrom(outbox[0]) });
+    expect(codeOf(res)).toBe('VERIFY_LINK_INVALID');
+  });
+
+  it('a password reset also confirms the email (the link reached the inbox)', async () => {
+    await signUp();
+    clearOutbox();
+    await shop().post(`${URL}/password/forgot`).send({ email: 'priya@mail.test' });
+    const res = await shop()
+      .post(`${URL}/password/reset`)
+      .send({ token: tokenFrom(outbox[0]), password: 'after the reset' });
+    expect(res.body.data.user.emailVerified).toBe(true);
   });
 });

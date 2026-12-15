@@ -64,6 +64,14 @@ export const googleBody = z.object({
     .max(4096, 'GOOGLE_SIGN_IN_FAILED'),
 });
 
+export const verifyEmailBody = z.object({
+  token: z
+    .string({ error: 'VERIFY_LINK_INVALID' })
+    .trim()
+    .min(20, 'VERIFY_LINK_INVALID')
+    .max(100, 'VERIFY_LINK_INVALID'),
+});
+
 export const forgotPasswordBody = z.object({ email });
 
 export const resetPasswordBody = z.object({
