@@ -138,6 +138,16 @@ describe('checkout quote', () => {
     expect(q.totals.subtotal).toBe(3000);
   });
 
+  it('marks a colour the product no longer has, without failing the whole bag', async () => {
+    await Product.updateOne({ slug: 'silk-saree' }, { colors: ['Maroon'] });
+    const { agent } = await shopper();
+    const q = await quote(agent, [
+      { slug: 'silk-saree', size: 'M', quantity: 1, color: 'Maroon' },
+      { slug: 'silk-saree', size: 'M', quantity: 1, color: 'Sky Blue' },
+    ]);
+    expect(q.lines.map((l) => l.problem)).toEqual([null, 'unavailable']);
+  });
+
   it('merges the same piece added twice', async () => {
     const { agent } = await shopper();
     const q = await quote(agent, bag([['silk-saree'], ['silk-saree', 2]]));

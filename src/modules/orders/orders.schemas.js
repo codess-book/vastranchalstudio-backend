@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { COLORS } from '../../config/catalog.js';
 import {
   MAX_LINE_QUANTITY,
   MAX_ORDER_LINES,
@@ -16,7 +15,8 @@ import { objectId, optionalText, pageQuery, phone, rupees } from '../../utils/sc
 const bagItem = z.object({
   slug: z.string().trim().min(1).max(80),
   size: z.string().trim().min(1).max(20),
-  color: z.enum(COLORS).nullish(),
+  // Any text: a colour the product no longer has comes back as 'unavailable'.
+  color: z.string().trim().max(40).nullish(),
   quantity: z
     .number({ error: 'QUANTITY_INVALID' })
     .int('QUANTITY_INVALID')
