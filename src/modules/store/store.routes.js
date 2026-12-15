@@ -1,7 +1,9 @@
 import { Router } from 'express';
-import { storeFormLimiter } from '../../middlewares/rateLimiter.js';
+import { storeFormLimiter, trackLimiter } from '../../middlewares/rateLimiter.js';
 import { validate } from '../../middlewares/validate.js';
 import { sendCreated, sendSuccess } from '../../utils/response.js';
+import { trackOrder } from '../orders/order.service.js';
+import { trackBody } from '../orders/orders.schemas.js';
 import * as catalog from './catalog.service.js';
 import * as content from './content.service.js';
 import * as schemas from './store.schemas.js';
@@ -28,6 +30,11 @@ storeRouter.post(
     sendSuccess(res, { data: await info.checkCoupon(req.body) });
   },
 );
+
+// Order tracking without signing in: order number + delivery phone.
+storeRouter.post('/orders/track', trackLimiter, validate({ body: trackBody }), async (req, res) => {
+  sendSuccess(res, { data: await trackOrder(req.body) });
+});
 
 storeRouter.get('/home', async (_req, res) => {
   sendSuccess(res, { data: await content.storeHome() });

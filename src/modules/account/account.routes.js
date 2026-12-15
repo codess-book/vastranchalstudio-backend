@@ -3,6 +3,7 @@ import { authLimiter, loginLimiter } from '../../middlewares/rateLimiter.js';
 import { loadCustomer, requireCustomer } from '../../middlewares/requireCustomer.js';
 import { shopOrigin } from '../../middlewares/shopOrigin.js';
 import { validate } from '../../middlewares/validate.js';
+import { shopperOrdersRouter } from '../orders/orders.routes.js';
 import { sendCreated, sendSuccess } from '../../utils/response.js';
 import * as schemas from './account.schemas.js';
 import * as account from './account.service.js';
@@ -12,7 +13,7 @@ import * as wishlist from './wishlist.service.js';
 
 /**
  * Everything under /api/v1/account: a shopper's sign-up, sign-in, profile,
- * addresses and wishlist. Only the shop website may call it (shopOrigin).
+ * checkout and orders, addresses and wishlist. Only the shop website may call it (shopOrigin).
  * The session lives in an httpOnly cookie (customerSession.js).
  */
 export const accountRouter = Router();
@@ -132,6 +133,10 @@ accountRouter.post(
     sendSuccess(res, { data: signedIn(await account.changePassword(req, req.body)) });
   },
 );
+
+// ── Checkout and orders (src/modules/orders) ──────────────────────────────
+
+accountRouter.use(shopperOrdersRouter);
 
 // ── Addresses ───────────────────────────────────────────────────────────────
 

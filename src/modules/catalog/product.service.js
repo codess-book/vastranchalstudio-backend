@@ -5,18 +5,15 @@ import { AppError } from '../../utils/AppError.js';
 import { paginateArray } from '../../utils/pagination.js';
 import { escapeRegExp, slugify } from '../../utils/slugify.js';
 import { recordActivity } from '../activity/activity.service.js';
+import { ordersWithProduct, unitsSold } from '../orders/orderStats.js';
 import { Category } from './category.model.js';
 import { liveProblems } from './product.schemas.js';
 import { Product } from './product.model.js';
 import { StockAlert } from './stockAlert.model.js';
 
-/*
- * Orders arrive with the store's checkout (a later step). Until then nothing
- * has been sold, so "sold in 30 days" is 0 and any product may be deleted.
- * TODO(orders): count real orders in soldInDays(), ordersWith().
- */
-const soldInDays = async () => new Map();
-const ordersWith = async () => 0;
+/** Sold in the last N days, and whether any order has the product (from orders). */
+const soldInDays = (days) => unitsSold(days);
+const ordersWith = (id) => ordersWithProduct(id);
 
 const notFound = () => AppError.notFound('PRODUCT_NOT_FOUND', 'Product not found');
 

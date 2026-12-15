@@ -3,6 +3,7 @@ import { LOW_STOCK } from '../../config/catalog.js';
 import { AppError } from '../../utils/AppError.js';
 import { paginateArray } from '../../utils/pagination.js';
 import { recordActivity } from '../activity/activity.service.js';
+import { unitsSold } from '../orders/orderStats.js';
 import { AdminUser } from '../admin/adminUser.model.js';
 import { Product } from './product.model.js';
 import { StockAlert } from './stockAlert.model.js';
@@ -30,12 +31,12 @@ async function openRequests() {
 
 /** Restocking: shoppers waiting for sold-out sizes, sizes running low, sizes sold out. */
 export async function listStock({ tab, page, pageSize }) {
-  const [products, open] = await Promise.all([
+  const [products, open, sold] = await Promise.all([
     Product.find({}, 'name images status sizes').lean(),
     openRequests(),
+    unitsSold(SALES_DAYS, { bySize: true }),
   ]);
   const byId = new Map(products.map((p) => [String(p._id), p]));
-  // TODO(orders): pieces sold per size in the last 30 days.
   const row = (p, size, extra = {}) => ({
     productId: String(p._id),
     name: p.name,
@@ -43,7 +44,7 @@ export async function listStock({ tab, page, pageSize }) {
     live: p.status === 'active',
     size,
     stock: p.sizes.find((s) => s.size === size)?.stock ?? 0,
-    sold30: 0,
+    sold30: sold.get(key(p._id, size)) ?? 0,
     ...extra,
   });
 

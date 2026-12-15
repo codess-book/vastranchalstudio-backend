@@ -79,6 +79,10 @@ const customerSchema = new Schema(
       requestedAt: { type: Date },
     },
     lastSignInAt: { type: Date },
+    // Written by every order in its transaction, so two orders placed at the
+    // same moment by one shopper run one after the other ("first order
+    // only" and "once per shopper" coupons can't both pass).
+    lastOrderAt: { type: Date },
   },
   { timestamps: true },
 );

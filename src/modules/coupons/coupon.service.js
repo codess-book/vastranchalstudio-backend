@@ -3,14 +3,11 @@ import { AppError } from '../../utils/AppError.js';
 import { todayInIndia } from '../../utils/dates.js';
 import { paginateArray } from '../../utils/pagination.js';
 import { recordActivity } from '../activity/activity.service.js';
+import { couponUsage } from '../orders/orderStats.js';
 import { Coupon } from './coupon.model.js';
 
-/*
- * Orders arrive with the store's checkout (a later step). Until then no code
- * has been used. TODO(orders): count orders per code in usage() (not
- * cancelled ones): { used, sales, discount, lastUsedAt }.
- */
-const usage = async () => new Map();
+/** Use of each code by real orders: { used, sales, discount, lastUsedAt }. */
+const usage = () => couponUsage();
 const NO_USE = Object.freeze({ used: 0, sales: 0, discount: 0, lastUsedAt: null });
 
 const notFound = () => AppError.notFound('COUPON_NOT_FOUND', 'Coupon not found');

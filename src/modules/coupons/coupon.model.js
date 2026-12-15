@@ -27,6 +27,9 @@ const couponSchema = new mongoose.Schema(
     // Suggested in the shopping bag; otherwise only works when typed.
     showInBag: { type: Boolean, default: true },
     active: { type: Boolean, default: true },
+    // Written by every order that uses the code, in its transaction, so
+    // orders racing for a limited code run one after the other.
+    lastOrderAt: { type: Date, default: null },
   },
   { timestamps: true, versionKey: false },
 );

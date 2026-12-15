@@ -1,6 +1,7 @@
 import { AppError } from '../../utils/AppError.js';
 import { couponState } from '../coupons/coupon.service.js';
 import { Coupon } from '../coupons/coupon.model.js';
+import { couponUsage } from '../orders/orderStats.js';
 import { getSettings } from '../settings/settings.service.js';
 
 /** GET /store/settings: what the shop shows and charges (team-only parts left out). */
@@ -45,9 +46,12 @@ const toShopper = (c) => ({
 
 /** GET /store/coupons: codes working today that the team chose to show in the bag. */
 export async function bagCoupons() {
-  const docs = await Coupon.find({ showInBag: true, active: true }).sort({ createdAt: -1 }).lean();
-  // TODO(orders): pass real use counts so used-up codes drop out.
-  return docs.filter((c) => couponState(c).live).map(toShopper);
+  const [docs, uses] = await Promise.all([
+    Coupon.find({ showInBag: true, active: true }).sort({ createdAt: -1 }).lean(),
+    couponUsage({ holding: true }),
+  ]);
+  // Used-up codes drop out.
+  return docs.filter((c) => couponState(c, uses.get(c.code)?.used ?? 0).live).map(toShopper);
 }
 
 /**
@@ -57,6 +61,14 @@ export async function bagCoupons() {
  */
 export async function checkCoupon({ code, subtotal }) {
   const doc = await Coupon.findOne({ code: code.toUpperCase() }).lean();
+  const used = doc?.usageLimit
+    ? ((await couponUsage({ holding: true })).get(doc.code)?.used ?? 0)
+    : 0;
+  if (doc && couponState(doc, used).id === 'used-up') {
+    throw AppError.unprocessable('COUPON_USED_UP', 'This coupon has been fully used.', {
+      field: 'code',
+    });
+  }
   if (!doc || !couponState(doc).live) {
     throw AppError.unprocessable('COUPON_INVALID', 'This coupon code is not valid.', {
       field: 'code',

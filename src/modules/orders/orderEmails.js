@@ -1,0 +1,154 @@
+import { env } from '../../config/env.js';
+import { sendEmail } from '../../services/email/index.js';
+import { escape, layout } from '../../services/email/layout.js';
+
+/**
+ * Order emails to shoppers, in English with a Hindi part. They never carry
+ * anything that would let someone else act on the order: the button opens
+ * the order in the shopper's own (signed-in) account.
+ */
+const FOOTER = 'Vastranchal Studio · you get this because you ordered from us.';
+const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+const firstName = (name) => name.split(' ')[0];
+const orderLink = (order) => `${env.clientUrl}/account/orders/${order.number}`;
+
+const PAYMENT_WORDS = {
+  cod: { en: 'Cash on Delivery', hi: 'कैश ऑन डिलीवरी' },
+  online: { en: 'Paid online', hi: 'ऑनलाइन भुगतान' },
+};
+
+function itemsText(order) {
+  return order.items.map(
+    (i) =>
+      `• ${i.name} (${i.size}${i.color ? `, ${i.color}` : ''}) × ${i.quantity}: ${rupees(i.price * i.quantity)}`,
+  );
+}
+
+function itemsHtml(order) {
+  const rows = order.items
+    .map(
+      (i) => `<tr>
+<td style="padding:6px 0;font-size:14px;color:#3b2f2a">${escape(i.name)}<br><span style="font-size:12px;color:#8a7d75">${escape(i.size)}${i.color ? ` · ${escape(i.color)}` : ''} · Qty ${i.quantity}</span></td>
+<td style="padding:6px 0;font-size:14px;color:#3b2f2a;text-align:right;white-space:nowrap">${rupees(i.price * i.quantity)}</td>
+</tr>`,
+    )
+    .join('');
+  const t = order.totals;
+  const sum = (label, value) =>
+    `<tr><td style="padding:3px 0;font-size:13px;color:#8a7d75">${label}</td><td style="padding:3px 0;font-size:13px;color:#8a7d75;text-align:right">${value}</td></tr>`;
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top:1px solid #eadfd3;border-bottom:1px solid #eadfd3;margin:4px 0">
+${rows}
+${t.couponDiscount ? sum(`Coupon ${escape(order.coupon.code)}`, `−${rupees(t.couponDiscount)}`) : ''}
+${sum('Delivery', t.shipping ? rupees(t.shipping) : 'Free')}
+<tr><td style="padding:8px 0;font-size:15px;color:#211915;font-weight:bold">Total</td><td style="padding:8px 0;font-size:15px;color:#211915;font-weight:bold;text-align:right">${rupees(t.total)}</td></tr>
+</table>`;
+}
+
+const addressLine = (a) =>
+  [a.name, a.line1, a.line2, a.landmark, `${a.city}, ${a.state} ${a.pincode}`]
+    .filter(Boolean)
+    .join(', ');
+
+/** "Thank you, we've got your order" (COD at once; online once paid). */
+export function sendOrderPlacedEmail(order) {
+  const first = firstName(order.contact.name);
+  const pay = PAYMENT_WORDS[order.payment.method];
+  const link = orderLink(order);
+  const cod = order.payment.method === 'cod';
+
+  const text = [
+    `Hi ${first},`,
+    '',
+    `Thank you for shopping with Vastranchal Studio! We've got your order ${order.number}.`,
+    '',
+    ...itemsText(order),
+    order.totals.couponDiscount
+      ? `Coupon ${order.coupon.code}: −${rupees(order.totals.couponDiscount)}`
+      : '',
+    `Delivery: ${order.totals.shipping ? rupees(order.totals.shipping) : 'Free'}`,
+    `Total: ${rupees(order.totals.total)} (${pay.en})`,
+    '',
+    `Delivering to: ${addressLine(order.address)}`,
+    '',
+    cod
+      ? `Please keep ${rupees(order.totals.total)} ready when it arrives. We may call to confirm big orders.`
+      : 'Your payment is received.',
+    `We'll email you when it ships. See your order: ${link}`,
+    '',
+    '— हिंदी में —',
+    `नमस्ते ${first}, Vastranchal Studio से खरीदारी के लिए धन्यवाद! आपका ऑर्डर ${order.number} हमें मिल गया है।`,
+    `कुल: ${rupees(order.totals.total)} (${pay.hi})`,
+    cod ? `डिलीवरी के समय ${rupees(order.totals.total)} तैयार रखें।` : 'आपका भुगतान मिल गया है।',
+    'ऑर्डर भेजते ही हम आपको ईमेल करेंगे।',
+  ]
+    .filter((line) => line !== '')
+    .join('\n');
+
+  const html = layout({
+    heading: `Thank you, ${escape(first)}!`,
+    paragraphs: [
+      `We’ve got your order <strong>${escape(order.number)}</strong>.`,
+      itemsHtml(order),
+      `<span style="font-size:13px;color:#8a7d75">${escape(pay.en)} · Delivering to ${escape(addressLine(order.address))}</span>`,
+    ],
+    button: { href: link, label: 'View my order' },
+    after: [
+      cod
+        ? `Please keep ${rupees(order.totals.total)} ready when it arrives. We may call to confirm big orders.`
+        : 'Your payment is received.',
+      'We’ll email you as soon as it ships.',
+    ],
+    hindi: [
+      `नमस्ते ${escape(first)}, खरीदारी के लिए धन्यवाद! आपका ऑर्डर <strong>${escape(order.number)}</strong> हमें मिल गया है।`,
+      `कुल: ${rupees(order.totals.total)} (${pay.hi})।${cod ? ` डिलीवरी के समय ${rupees(order.totals.total)} तैयार रखें।` : ''}`,
+      'ऑर्डर भेजते ही हम आपको ईमेल करेंगे।',
+    ],
+    footer: FOOTER,
+  });
+
+  return sendEmail({
+    to: order.contact.email,
+    subject: `Order ${order.number} received — Vastranchal Studio`,
+    text,
+    html,
+  });
+}
+
+/** "Your order is cancelled" (by the shopper or the team). */
+export function sendOrderCancelledEmail(order) {
+  const first = firstName(order.contact.name);
+  const link = orderLink(order);
+  const refund = order.payment.status === 'refund_due';
+  const money = refund
+    ? `Your refund of ${rupees(order.totals.total)} will be sent to your original payment method.`
+    : 'You have not been charged.';
+  const moneyHi = refund
+    ? `${rupees(order.totals.total)} का रिफ़ंड आपके भुगतान के तरीके पर भेजा जाएगा।`
+    : 'आपसे कोई पैसा नहीं लिया गया है।';
+
+  const text = [
+    `Hi ${first},`,
+    '',
+    `Your order ${order.number} has been cancelled. ${money}`,
+    `See your order: ${link}`,
+    '',
+    '— हिंदी में —',
+    `नमस्ते ${first}, आपका ऑर्डर ${order.number} रद्द कर दिया गया है। ${moneyHi}`,
+  ].join('\n');
+
+  const html = layout({
+    heading: `Order ${escape(order.number)} cancelled`,
+    paragraphs: [`Hi ${escape(first)}, your order has been cancelled.`, money],
+    button: { href: link, label: 'View my order' },
+    after: ['Questions? Just reply to this email or message us on WhatsApp.'],
+    hindi: [`नमस्ते ${escape(first)}, आपका ऑर्डर ${escape(order.number)} रद्द कर दिया गया है।`, moneyHi],
+    footer: FOOTER,
+  });
+
+  return sendEmail({
+    to: order.contact.email,
+    subject: `Order ${order.number} cancelled — Vastranchal Studio`,
+    text,
+    html,
+  });
+}
