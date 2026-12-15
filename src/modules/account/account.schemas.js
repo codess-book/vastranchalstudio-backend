@@ -55,6 +55,15 @@ export const registerBody = z.object({
 
 export const loginBody = z.object({ email, password: typedPassword });
 
+/** The ID token from Google's button (a JWT, a few hundred characters to ~2 KB). */
+export const googleBody = z.object({
+  credential: z
+    .string({ error: 'GOOGLE_SIGN_IN_FAILED' })
+    .trim()
+    .min(20, 'GOOGLE_SIGN_IN_FAILED')
+    .max(4096, 'GOOGLE_SIGN_IN_FAILED'),
+});
+
 export const forgotPasswordBody = z.object({ email });
 
 export const resetPasswordBody = z.object({

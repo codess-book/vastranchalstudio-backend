@@ -57,6 +57,9 @@ const schema = z
     CLOUDINARY_API_SECRET: optionalString,
     CLOUDINARY_FOLDER: z.string().default('vastranchal/dev'),
 
+    // "Continue with Google" for shoppers. Public (not a secret); empty turns it off.
+    GOOGLE_CLIENT_ID: optionalString,
+
     // console: printed in the terminal (development). memory: tests. brevo: real delivery.
     EMAIL_PROVIDER: z.enum(['console', 'memory', 'brevo']).default('console'),
     BREVO_API_KEY: optionalString,
@@ -148,6 +151,8 @@ export const env = Object.freeze({
       cfg.CLOUDINARY_CLOUD_NAME && cfg.CLOUDINARY_API_KEY && cfg.CLOUDINARY_API_SECRET,
     ),
   }),
+
+  google: Object.freeze({ clientId: cfg.GOOGLE_CLIENT_ID }),
 
   email: Object.freeze({
     provider: cfg.EMAIL_PROVIDER,

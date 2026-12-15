@@ -26,6 +26,7 @@ export default defineConfig({
       JWT_ACCESS_SECRET: 'test-access-secret-'.padEnd(64, 'a'),
       JWT_REFRESH_SECRET: 'test-refresh-secret-'.padEnd(64, 'b'),
       EMAIL_PROVIDER: 'memory',
+      GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com',
       // Fake account: tests never call Cloudinary (uploads are signed locally, deletes are stubbed).
       CLOUDINARY_CLOUD_NAME: 'test-cloud',
       CLOUDINARY_API_KEY: '123456789',

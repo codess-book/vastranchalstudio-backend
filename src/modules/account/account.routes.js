@@ -51,6 +51,17 @@ accountRouter.post(
   },
 );
 
+accountRouter.post(
+  '/google',
+  loginLimiter,
+  validate({ body: schemas.googleBody }),
+  async (req, res) => {
+    const customer = await account.googleSignIn(req.body);
+    await startSession(req, res, customer);
+    sendSuccess(res, { data: signedIn(customer) });
+  },
+);
+
 accountRouter.post('/logout', async (req, res) => {
   if (req.customerSession) await req.customerSession.deleteOne();
   clearSessionCookie(res);

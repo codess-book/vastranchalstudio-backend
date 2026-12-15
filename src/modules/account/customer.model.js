@@ -39,7 +39,7 @@ const wishlistItemSchema = new Schema(
  * A shopper's account. Separate from team members (AdminUser): its own
  * collection, sign-in and cookie, so a shopper can never reach the admin.
  *
- *  - email is how people sign in (with a password, or Google later).
+ *  - email is how people sign in (with a password, or with Google).
  *  - phone is kept for delivery and for sign-in by OTP later; it is not
  *    verified yet, so it is not unique and nobody can "claim" a number.
  *  - blocked: the team turned sign-in off (fraud, abuse). Kept for orders.
@@ -54,7 +54,10 @@ const customerSchema = new Schema(
     passwordHash: { type: String, select: false },
     // Says whether there is a password without reading the hash.
     passwordSetAt: { type: Date },
-    googleId: { type: String, select: false },
+    // Google's id for the person (not a secret), once they used "Continue with Google".
+    googleId: { type: String },
+    // When the person proved they read this inbox (Google, or a reset link).
+    emailVerifiedAt: { type: Date },
     gender: { type: String, enum: GENDERS },
     birthday: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
     status: { type: String, enum: CUSTOMER_STATUSES, default: 'active' },

@@ -4,6 +4,7 @@ import { AppError } from '../../utils/AppError.js';
 import { hashPassword, hashToken, newToken, verifyPassword } from '../../utils/crypto.js';
 import { createLockout } from '../../utils/lockout.js';
 import { withTransaction } from '../../utils/transaction.js';
+import { verifyGoogleCredential } from '../../services/google/index.js';
 import { sendPasswordResetEmail } from './accountEmails.js';
 import { Customer } from './customer.model.js';
 import { CustomerLoginAttempt } from './customerLoginAttempt.model.js';
@@ -24,6 +25,7 @@ export const publicCustomer = (c) => ({
   gender: c.gender ?? null,
   birthday: c.birthday ?? '',
   hasPassword: Boolean(c.passwordSetAt),
+  hasGoogle: Boolean(c.googleId),
   createdAt: c.createdAt,
 });
 
@@ -160,11 +162,71 @@ export async function resetPassword({ token, password }) {
   customer.passwordHash = await hashPassword(password);
   customer.passwordSetAt = new Date();
   customer.passwordReset = undefined;
+  customer.emailVerifiedAt ??= new Date(); // the link reached their inbox
   customer.lastSignInAt = new Date();
   await withTransaction(async (session) => {
     await customer.save({ session });
     await endSessions(customer._id, { session });
     await lockout.clear(customer.email, { session });
+  });
+  return customer;
+}
+
+/**
+ * "Continue with Google": signs in the account with this Google id or
+ * email, or makes a new one. Google has checked the email, so an existing
+ * account with it is linked.
+ *
+ * Linking guards against a trap: someone could sign up first with another
+ * person's email and a password of their own, then wait. If that account's
+ * email was never proved, its password is removed and every device signed
+ * out the moment the real owner arrives through Google; the owner can set a
+ * password of their own afterwards.
+ */
+export async function googleSignIn({ credential }) {
+  const google = await verifyGoogleCredential(credential);
+  if (!google.emailVerified) {
+    throw AppError.unauthorized('GOOGLE_EMAIL_UNVERIFIED', 'This Google email is not verified');
+  }
+
+  const customer =
+    (await Customer.findOne({ googleId: google.googleId })) ??
+    (await Customer.findOne({ email: google.email }).select('+passwordHash'));
+
+  if (!customer) {
+    try {
+      return await Customer.create({
+        name: google.name.slice(0, 60),
+        email: google.email,
+        googleId: google.googleId,
+        emailVerifiedAt: new Date(),
+        lastSignInAt: new Date(),
+      });
+    } catch (err) {
+      // The same person pressed the button twice at once.
+      if (err?.code !== 11000) throw err;
+      return Customer.findOne({ email: google.email });
+    }
+  }
+
+  if (customer.status !== 'active') throw blocked();
+  customer.lastSignInAt = new Date();
+  if (customer.googleId) {
+    await customer.save();
+    return customer;
+  }
+
+  const unproved = !customer.emailVerifiedAt;
+  customer.googleId = google.googleId;
+  customer.emailVerifiedAt = new Date();
+  if (unproved && customer.passwordHash) {
+    customer.passwordHash = undefined;
+    customer.passwordSetAt = undefined;
+    customer.passwordReset = undefined;
+  }
+  await withTransaction(async (session) => {
+    await customer.save({ session });
+    if (unproved) await endSessions(customer._id, { session });
   });
   return customer;
 }
