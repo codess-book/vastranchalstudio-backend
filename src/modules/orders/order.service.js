@@ -15,6 +15,7 @@ import { sendOrderCancelledEmail } from './orderEmails.js';
 import { Order } from './order.model.js';
 import { announceOrder, returnStock, stockAlerts, takeStock } from './orderEffects.js';
 import { priceBag } from './pricing.service.js';
+import { returnDays, returnsByOrder, returnsView } from '../returns/return.service.js';
 
 export { alertTeam, returnStock } from './orderEffects.js';
 
@@ -289,12 +290,17 @@ export async function listMyOrders(customer, { page, pageSize }) {
     customer: customer._id,
     status: mongoose.trusted({ $nin: ['pending_payment', 'expired'] }),
   };
-  const [result, days] = await Promise.all([
+  const [result, days, keepDays] = await Promise.all([
     paginate(Order, filter, { page, pageSize, sort: { createdAt: -1 } }),
     deliveryDays(),
+    returnDays(),
   ]);
+  const returns = await returnsByOrder(result.items.map((o) => o._id));
   return {
-    items: result.items.map((o) => shopperOrder(o, { deliveryDays: days })),
+    items: result.items.map((o) => ({
+      ...shopperOrder(o, { deliveryDays: days }),
+      ...returnsView(o, returns.get(String(o._id)) ?? [], keepDays),
+    })),
     pagination: result.pagination,
   };
 }
@@ -303,7 +309,15 @@ export async function listMyOrders(customer, { page, pageSize }) {
 export async function getMyOrder(customer, number) {
   const order = await Order.findOne({ number, customer: customer._id }).lean();
   if (!order || order.status === 'pending_payment' || order.status === 'expired') throw notFound();
-  return shopperOrder(order, { deliveryDays: await deliveryDays() });
+  const [days, keepDays, returns] = await Promise.all([
+    deliveryDays(),
+    returnDays(),
+    returnsByOrder([order._id]),
+  ]);
+  return {
+    ...shopperOrder(order, { deliveryDays: days }),
+    ...returnsView(order, returns.get(String(order._id)) ?? [], keepDays),
+  };
 }
 
 /**

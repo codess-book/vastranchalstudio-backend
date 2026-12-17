@@ -12,17 +12,23 @@ const T = (q) => mongoose.trusted(q);
 export const LIST_SIZE = 30;
 
 /** Records it for the team. Never fails the shopper's request. */
-export function notifyTeam(type, order, { permission = PERMISSIONS.ORDERS } = {}) {
+export function notifyTeam(type, order, { permission = PERMISSIONS.ORDERS, ret } = {}) {
   return Notification.create({
     type,
     permission,
     order: { id: order._id, number: order.number },
+    ...(ret && {
+      returnRequest: { id: ret._id, number: ret.number, item: ret.item?.name ?? null },
+      // The money at stake is the refund, not the order total.
+    }),
     data: {
       customer: order.address?.name ?? order.contact?.name ?? '',
       city: order.address?.city ?? '',
-      total: order.totals?.total ?? 0,
+      total: ret ? ret.refundAmount : (order.totals?.total ?? 0),
       method: order.payment?.method ?? null,
-      items: (order.items ?? []).reduce((n, line) => n + line.quantity, 0),
+      items: ret
+        ? ret.item.quantity
+        : (order.items ?? []).reduce((n, line) => n + line.quantity, 0),
     },
   }).catch((err) => {
     logger.error({ err, type, order: order.number }, 'Could not record a team notification');
@@ -65,6 +71,9 @@ export async function listNotifications(req) {
       id: String(n._id),
       type: n.type,
       order: n.order?.id ? { id: String(n.order.id), number: n.order.number } : null,
+      returnRequest: n.returnRequest?.number
+        ? { number: n.returnRequest.number, item: n.returnRequest.item }
+        : null,
       product: n.product?.id
         ? {
             id: String(n.product.id),

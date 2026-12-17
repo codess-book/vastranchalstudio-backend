@@ -154,6 +154,8 @@ const orderSchema = new Schema(
     // Online payments not finished by then give their stock back.
     holdUntil: { type: Date, default: null },
     stockReturned: { type: Boolean, default: false },
+    // Pieces asked back so far (returns.service touches it to keep two requests apart).
+    returnCount: { type: Number, default: 0 },
     idempotencyKey: { type: String, default: null },
   },
   { timestamps: true, versionKey: 'version', optimisticConcurrency: true },

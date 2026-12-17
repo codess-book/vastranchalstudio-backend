@@ -4,6 +4,7 @@ import { loadCustomer, requireCustomer } from '../../middlewares/requireCustomer
 import { shopOrigin } from '../../middlewares/shopOrigin.js';
 import { validate } from '../../middlewares/validate.js';
 import { shopperOrdersRouter } from '../orders/orders.routes.js';
+import { shopperReturnsRouter } from '../returns/returns.routes.js';
 import { sendCreated, sendSuccess } from '../../utils/response.js';
 import * as schemas from './account.schemas.js';
 import * as account from './account.service.js';
@@ -137,6 +138,7 @@ accountRouter.post(
 // ── Checkout and orders (src/modules/orders) ──────────────────────────────
 
 accountRouter.use(shopperOrdersRouter);
+accountRouter.use(shopperReturnsRouter);
 
 // ── Addresses ───────────────────────────────────────────────────────────────
 

@@ -1,3 +1,4 @@
+import * as returns from '../returns/return.service.js';
 import mongoose from 'mongoose';
 import { logger } from '../../config/logger.js';
 import { MAX_REFUND_ATTEMPTS, PAYMENT_HOLD_MINUTES } from '../../config/orders.js';
@@ -354,7 +355,8 @@ export async function handleWebhook(event) {
         },
         { new: true },
       );
-      if (!updated) return 'unknown refund';
+      // Not an order's full refund: maybe a returned piece's.
+      if (!updated) return returns.onRefundEvent(refund.id, done);
       if (!done) {
         logger.error({ order: updated.number }, 'A refund failed at Razorpay');
         if (updated.payment.refund.attempts >= MAX_REFUND_ATTEMPTS) {
@@ -490,6 +492,7 @@ export async function sweepPayments({ now = Date.now() } = {}) {
     const after = await refundOrder(order);
     if (after?.payment?.refund?.id) result.refunds += 1;
   }
+  result.refunds += await returns.retryReturnRefunds({ limit: BATCH });
   return result;
 }
 

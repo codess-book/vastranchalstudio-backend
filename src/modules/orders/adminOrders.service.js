@@ -16,7 +16,9 @@ import { AdminUser } from '../admin/adminUser.model.js';
 import { getSettings } from '../settings/settings.service.js';
 import { refundInBackground } from '../payments/payment.service.js';
 import { returnStock } from './orderEffects.js';
+import { OPEN_RETURN_STATUSES } from '../../config/returns.js';
 import { Order } from './order.model.js';
+import { countCustomerReturns, returnsByOrder, returnsOfOrder } from '../returns/return.service.js';
 import {
   sendOrderCancelledEmail,
   sendOrderDeliveredEmail,
@@ -124,7 +126,6 @@ const listItem = (o) => ({
   paymentMethod: o.payment.method,
   paymentStatus: o.payment.status,
   status: o.status,
-  // TODO(returns): the return request's status once returns are online.
   returnStatus: null,
 });
 
@@ -159,11 +160,24 @@ export async function listOrders({ status, q, payment, days, page, pageSize }) {
     counts[tab || 'all'] = list.reduce((n, s) => n + (byStatus.get(s) ?? 0), 0);
   }
   return {
-    items: result.items.map(listItem),
+    items: await withReturnStatus(result.items.map(listItem)),
     pagination: result.pagination,
     counts,
     now: new Date(),
   };
+}
+
+const OPEN_RETURNS = OPEN_RETURN_STATUSES;
+
+/** The list badge: the return still being handled, else the latest one. */
+async function withReturnStatus(items) {
+  const delivered = items.filter((i) => i.status === 'delivered');
+  const byOrder = await returnsByOrder(delivered.map((i) => new mongoose.Types.ObjectId(i.id)));
+  return items.map((i) => {
+    const list = (byOrder.get(i.id) ?? []).filter((r) => r.status !== 'cancelled');
+    const current = list.find((r) => OPEN_RETURNS.includes(r.status)) ?? list.at(-1);
+    return current ? { ...i, returnStatus: current.status } : i;
+  });
 }
 
 /** Team names and roles for the people in an order's history and notes. */
@@ -188,8 +202,9 @@ function actorView(by, team) {
 
 async function customerStats(req, order) {
   const mine = { customer: order.customer, status: T({ $in: COUNTED_STATUSES }) };
-  const [count, spent] = await Promise.all([
+  const [count, returnCount, spent] = await Promise.all([
     Order.countDocuments(mine),
+    countCustomerReturns(order.customer),
     can(req.admin, PERMISSIONS.REPORTS)
       ? Order.aggregate([
           { $match: { customer: order.customer, status: { $in: COUNTED_STATUSES } } },
@@ -199,8 +214,7 @@ async function customerStats(req, order) {
   ]);
   return {
     orders: count,
-    // TODO(returns): returns by this customer once returns are online.
-    returns: 0,
+    returns: returnCount,
     ...(spent !== null && { spent }),
     // TODO(customers): the team's "no COD for this customer" switch (step O5).
     codOff: null,
@@ -210,7 +224,11 @@ async function customerStats(req, order) {
 /** One order for the team: everything, including notes and who did what. */
 async function adminOrder(req, order) {
   const o = order.toObject ? order.toObject() : order;
-  const [team, stats] = await Promise.all([teamNames(o), customerStats(req, o)]);
+  const [team, stats, returns] = await Promise.all([
+    teamNames(o),
+    customerStats(req, o),
+    returnsOfOrder(o._id),
+  ]);
   return {
     id: String(o._id),
     number: o.number,
@@ -257,7 +275,9 @@ async function adminOrder(req, order) {
       by: actorView(n.by, team),
     })),
     customerStats: stats,
-    returnRequest: null,
+    // Every return of this order, oldest first (one per line, like the shop).
+    returns,
+    returnRequest: returns.find((r) => OPEN_RETURNS.includes(r.status)) ?? returns.at(-1) ?? null,
   };
 }
 

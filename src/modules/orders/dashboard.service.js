@@ -4,6 +4,7 @@ import { can, PERMISSIONS } from '../../config/permissions.js';
 import { Customer } from '../account/customer.model.js';
 import { listStock } from '../catalog/stock.service.js';
 import { Order } from './order.model.js';
+import { countWaitingReturns } from '../returns/return.service.js';
 
 /**
  * GET /admin/dashboard?range=today|7d|30d|90d: the admin's first page.
@@ -93,7 +94,7 @@ export async function getDashboard(req, { range }) {
   const money = can(req.admin, PERMISSIONS.REPORTS);
 
   const counted = { status: T({ $in: COUNTED_STATUSES }) };
-  const [orders, newNow, newBefore, waiting, recent, stock] = await Promise.all([
+  const [orders, newNow, newBefore, waiting, recent, stock, returnsWaiting] = await Promise.all([
     Order.find(
       { ...counted, createdAt: T({ $gte: new Date(period.prevStart), $lt: new Date(now) }) },
       'createdAt totals.total payment.method items.product items.slug items.name items.image items.category items.quantity items.price',
@@ -136,6 +137,7 @@ export async function getDashboard(req, { range }) {
       .limit(6)
       .lean(),
     listStock({ tab: 'low', page: 1, pageSize: 1 }),
+    countWaitingReturns(),
   ]);
 
   const current = summarise(orders, period.start, period.end);
@@ -208,8 +210,7 @@ export async function getDashboard(req, { range }) {
       toPack: queue.get('confirmed')?.n ?? 0,
       toShip: queue.get('packed')?.n ?? 0,
       bigCod: queue.get('placed')?.bigCod ?? 0,
-      // TODO(returns): return requests waiting, once returns are online.
-      returns: 0,
+      returns: returnsWaiting,
       lowStock: stock.counts.low,
       wanted: stock.shoppersWaiting,
       wantedSizes: stock.counts.waiting,

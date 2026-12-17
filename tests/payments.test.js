@@ -359,8 +359,13 @@ describe('refunds', () => {
     const { _id } = await orderOf(number);
     razorpay.refundFails = true;
     await owner.post(`/api/v1/admin/orders/${_id}/cancel`).send({ reason: 'out_of_stock' });
-    await until(async () => (await orderOf(number)).payment.refund.attempts === 1);
-    expect((await orderOf(number)).payment.status).toBe('refund_due');
+    // Wait for the failed try to finish (not just start), or the sweep below
+    // would see it still in flight and leave it.
+    await until(async () => (await orderOf(number)).payment.refund.status === 'failed');
+    expect((await orderOf(number)).payment).toMatchObject({
+      status: 'refund_due',
+      refund: { attempts: 1 },
+    });
 
     razorpay.refundFails = false;
     razorpay.refundStatus = 'pending';

@@ -15,6 +15,8 @@ const PERMISSION_FOR = {
   reels: PERMISSIONS.CONTENT,
   lookbook: PERMISSIONS.CONTENT,
   pages: PERMISSIONS.CONTENT,
+  // Shoppers upload these themselves (account router); the team never does.
+  returns: false,
 };
 
 const signBody = z.object({
@@ -26,7 +28,8 @@ const signBody = z.object({
 export const mediaRouter = Router();
 
 mediaRouter.post('/sign', validate({ body: signBody }), async (req, res) => {
-  if (!can(req.admin, PERMISSION_FOR[req.body.purpose])) throw AppError.forbidden();
+  const permission = PERMISSION_FOR[req.body.purpose];
+  if (!permission || !can(req.admin, permission)) throw AppError.forbidden();
   const { publicId, ...upload } = signUpload(req.body);
   // Remembered, so it's removed if never saved (services/media/cleanup.js).
   await MediaUpload.create({ publicId, kind: req.body.kind });

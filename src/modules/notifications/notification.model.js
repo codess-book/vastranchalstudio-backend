@@ -19,6 +19,8 @@ export const NOTIFICATION_TYPES = Object.freeze([
   'paid_sold_out', // paid after the hold, pieces gone: money sent back
   'stock_low', // a size just dropped to LOW_STOCK or fewer pieces
   'stock_out', // a size just sold out
+  'return_requested', // a shopper asked to return a piece: review it
+  'return_refund_failed', // Razorpay refused a return's refund several times
 ]);
 
 export const KEEP_DAYS = 60;
@@ -30,6 +32,11 @@ const notificationSchema = new Schema(
     order: {
       id: { type: Schema.Types.ObjectId, ref: 'Order', default: null },
       number: { type: String, default: null },
+    },
+    returnRequest: {
+      id: { type: Schema.Types.ObjectId, ref: 'Return', default: null },
+      number: { type: String, default: null },
+      item: { type: String, default: null },
     },
     product: {
       id: { type: Schema.Types.ObjectId, ref: 'Product', default: null },

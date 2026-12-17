@@ -28,7 +28,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     dispatchHours: 24,
     deliveryDays: '3–7',
   },
-  returns: { returnDays: 7, exchanges: true, refundDays: '5–7' },
+  // Size exchanges are not offered yet: a return and a new order instead.
+  returns: { returnDays: 7, exchanges: false, refundDays: '5–7' },
   topBar: { messages: ['Cash on Delivery available', '100% secure payments'] },
   customers: { topSpend: 30_000 },
 });

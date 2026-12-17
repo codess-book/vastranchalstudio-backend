@@ -19,6 +19,8 @@ export const MEDIA_PURPOSES = Object.freeze([
   'reels',
   'lookbook',
   'pages',
+  // Shoppers' photos of a piece they send back (damaged, wrong item).
+  'returns',
 ]);
 
 /** The size and quality reels play at: up to 720 px wide, compressed, MP4. */
