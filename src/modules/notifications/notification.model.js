@@ -8,7 +8,8 @@ const { Schema } = mongoose;
  *  - type: what happened (NOTIFICATION_TYPES); the admin writes the words in
  *    the reader's language from it and `data`.
  *  - permission: only team members who have it see this one.
- *  - readBy: who has opened or cleared it (each person reads their own).
+ *  - readBy: who has opened it; dismissedBy: who cleared it from their own
+ *    list (it stays for the rest of the team).
  *  - Old ones go away by themselves after KEEP_DAYS.
  */
 export const NOTIFICATION_TYPES = Object.freeze([
@@ -16,6 +17,8 @@ export const NOTIFICATION_TYPES = Object.freeze([
   'order_cancelled', // the shopper cancelled
   'refund_failed', // Razorpay refused a refund several times: sort it out by hand
   'paid_sold_out', // paid after the hold, pieces gone: money sent back
+  'stock_low', // a size just dropped to LOW_STOCK or fewer pieces
+  'stock_out', // a size just sold out
 ]);
 
 export const KEEP_DAYS = 60;
@@ -28,6 +31,12 @@ const notificationSchema = new Schema(
       id: { type: Schema.Types.ObjectId, ref: 'Order', default: null },
       number: { type: String, default: null },
     },
+    product: {
+      id: { type: Schema.Types.ObjectId, ref: 'Product', default: null },
+      name: { type: String, default: null },
+      size: { type: String, default: null },
+      stock: { type: Number, default: null },
+    },
     // Just what the line needs: no address, email or phone.
     data: {
       customer: { type: String, default: '' },
@@ -37,6 +46,7 @@ const notificationSchema = new Schema(
       items: { type: Number, default: 0 },
     },
     readBy: { type: [Schema.Types.ObjectId], default: [] },
+    dismissedBy: { type: [Schema.Types.ObjectId], default: [] },
   },
   { timestamps: { createdAt: true, updatedAt: false }, versionKey: false },
 );

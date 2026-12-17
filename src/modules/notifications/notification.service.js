@@ -30,8 +30,27 @@ export function notifyTeam(type, order, { permission = PERMISSIONS.ORDERS } = {}
   });
 }
 
-const mine = (admin) => ({ permission: T({ $in: permissionsFor(admin.role) }) });
+/** A size running low or sold out: for the people who manage products. */
+export function notifyStock(type, { productId, name, size, after }) {
+  return Notification.create({
+    type,
+    permission: PERMISSIONS.PRODUCTS,
+    product: { id: productId, name, size, stock: after },
+  }).catch((err) => {
+    logger.error(
+      { err, type, product: String(productId) },
+      'Could not record a stock notification',
+    );
+    return null;
+  });
+}
+
 const meId = (admin) => new mongoose.Types.ObjectId(String(admin.id));
+/** What this person may see and has not cleared away. */
+const mine = (admin) => ({
+  permission: T({ $in: permissionsFor(admin.role) }),
+  dismissedBy: T({ $ne: meId(admin) }),
+});
 
 /** GET /admin/notifications → { items (newest first), unread } */
 export async function listNotifications(req) {
@@ -46,12 +65,32 @@ export async function listNotifications(req) {
       id: String(n._id),
       type: n.type,
       order: n.order?.id ? { id: String(n.order.id), number: n.order.number } : null,
+      product: n.product?.id
+        ? {
+            id: String(n.product.id),
+            name: n.product.name,
+            size: n.product.size,
+            stock: n.product.stock,
+          }
+        : null,
       data: n.data,
       createdAt: n.createdAt,
       read: n.readBy.some((id) => id.equals(me)),
     })),
     unread,
   };
+}
+
+/**
+ * POST /admin/notifications/dismiss { ids? }: off my list (these, or all of
+ * mine). Only for me: the rest of the team still sees them.
+ */
+export async function dismiss(req, { ids }) {
+  const filter = mine(req.admin);
+  if (ids?.length) filter._id = T({ $in: ids });
+  const me = meId(req.admin);
+  await Notification.updateMany(filter, { $addToSet: { dismissedBy: me, readBy: me } });
+  return listNotifications(req);
 }
 
 /** POST /admin/notifications/read { ids? }: these, or all of mine, as read by me. */

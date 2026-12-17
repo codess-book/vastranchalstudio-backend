@@ -6,7 +6,7 @@ import { withTransaction } from '../../utils/transaction.js';
 import { Order } from '../orders/order.model.js';
 import { notifyTeam } from '../notifications/notification.service.js';
 import { sendPaymentReturnedEmail } from '../orders/orderEmails.js';
-import { announceOrder, returnStock, takeStock } from '../orders/orderEffects.js';
+import { announceOrder, returnStock, stockAlerts, takeStock } from '../orders/orderEffects.js';
 import * as razorpay from './razorpay.js';
 
 /**
@@ -177,15 +177,22 @@ function revive(order, payment) {
       { new: true, session },
     );
     if (!claimed) return null;
-    if (!(await takeStock(claimed.items, session))) {
+    const left = await takeStock(claimed.items, session);
+    if (!left) {
       // Dropping the transaction undoes the claim too.
       throw Object.assign(new Error('sold out'), { soldOut: true });
     }
-    return claimed;
-  }).catch((err) => {
-    if (err.soldOut) return null;
-    throw err;
-  });
+    return { claimed, left };
+  })
+    .then((result) => {
+      if (!result) return null;
+      stockAlerts(result.left);
+      return result.claimed;
+    })
+    .catch((err) => {
+      if (err.soldOut) return null;
+      throw err;
+    });
 }
 
 /**

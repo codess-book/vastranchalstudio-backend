@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
+import { LOW_STOCK } from '../../config/catalog.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { Product } from '../catalog/product.model.js';
-import { notifyTeam } from '../notifications/notification.service.js';
+import { notifyStock, notifyTeam } from '../notifications/notification.service.js';
 import { getSettings } from '../settings/settings.service.js';
 import { sendNewOrderAlert, sendOrderPlacedEmail } from './orderEmails.js';
 
@@ -13,12 +14,15 @@ import { sendNewOrderAlert, sendOrderPlacedEmail } from './orderEmails.js';
 
 /**
  * Takes each line off the shelf, only if enough is left, so two shoppers can
- * never buy the same last piece. false: something ran out (the transaction
+ * never buy the same last piece. null: something ran out (the transaction
  * must then be dropped, which also undoes the lines already taken).
+ * Otherwise what is left of each size, from the same atomic update, for
+ * stockAlerts() once the transaction is saved.
  */
 export async function takeStock(lines, session) {
+  const left = [];
   for (const line of lines) {
-    const taken = await Product.updateOne(
+    const product = await Product.findOneAndUpdate(
       {
         _id: line.product,
         status: 'active',
@@ -27,11 +31,32 @@ export async function takeStock(lines, session) {
         }),
       },
       { $inc: { 'sizes.$.stock': -line.quantity } },
-      { session },
-    );
-    if (taken.modifiedCount !== 1) return false;
+      { new: true, session, projection: { name: 1, sizes: 1 } },
+    ).lean();
+    if (!product) return null;
+    const after = product.sizes.find((s) => s.size === line.size)?.stock ?? 0;
+    left.push({
+      productId: product._id,
+      name: product.name,
+      size: line.size,
+      taken: line.quantity,
+      after,
+    });
   }
-  return true;
+  return left;
+}
+
+/**
+ * Tells the team when an order just took a size to LOW_STOCK pieces or
+ * fewer, or sold it out: once, at the moment it crosses (not on every
+ * order after that). Restocking and selling down again rings again.
+ */
+export function stockAlerts(left = []) {
+  for (const line of left) {
+    const before = line.after + line.taken;
+    if (line.after === 0) notifyStock('stock_out', line);
+    else if (line.after <= LOW_STOCK && before > LOW_STOCK) notifyStock('stock_low', line);
+  }
 }
 
 /** Puts pieces back on the shelf (cancelled or expired orders), once. */

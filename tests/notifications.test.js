@@ -41,8 +41,12 @@ async function shopper(email = 'priya@mail.test') {
   return { agent, addressId: saved.body.data[0].id };
 }
 
-async function place(agent, addressId, paymentMethod = 'cod') {
-  const items = [{ slug: 'silk-saree', size: 'M', quantity: 2 }];
+async function place(
+  agent,
+  addressId,
+  paymentMethod = 'cod',
+  items = [{ slug: 'silk-saree', size: 'M', quantity: 2 }],
+) {
   const q = await agent.post(`${URL}/checkout/quote`).send({ items });
   const res = await agent.post(`${URL}/orders`).set('Idempotency-Key', newKey()).send({
     items,
@@ -76,6 +80,16 @@ beforeEach(async () => {
     price: 3000,
     mrp: 3000,
     sizes: [{ size: 'M', stock: 9 }],
+  });
+  await Product.create({
+    name: 'few kurta',
+    slug: 'few-kurta',
+    category: 'sarees',
+    status: 'active',
+    images: [photo('few', 'products')],
+    price: 900,
+    mrp: 900,
+    sizes: [{ size: 'M', stock: 4 }],
   });
 });
 afterEach(() => razorpay.restore());
@@ -149,5 +163,49 @@ describe('the bell in the admin', () => {
     expect((await bell(staff)).unread).toBe(0);
     const bad = await owner.post(`${BELL}/read`).send({ ids: ['not-an-id'] });
     expect(bad.status).toBe(422);
+  });
+
+  it('warns once when a size runs low, and again when it sells out', async () => {
+    const owner = await signedIn(await addMember());
+    const staff = await signedIn(await addMember({ email: 'staff@shop.test', role: 'staff' }));
+    const { agent, addressId } = await shopper();
+    const few = (quantity) => [{ slug: 'few-kurta', size: 'M', quantity }];
+    const stockNotes = async (who) =>
+      (await bell(who)).items.filter((n) => n.type.startsWith('stock_'));
+
+    await place(agent, addressId, 'cod', few(2)); // 4 → 2: low
+    await place(agent, addressId, 'cod', few(1)); // 2 → 1: already low, quiet
+    await place(agent, addressId, 'cod', few(1)); // 1 → 0: sold out
+    const notes = await until(async () => {
+      const list = await stockNotes(owner);
+      return list.length === 2 && list;
+    });
+    await sleep(80);
+    expect(await stockNotes(owner)).toHaveLength(2);
+    expect(notes.map((n) => [n.type, n.product.stock])).toEqual([
+      ['stock_out', 0],
+      ['stock_low', 2],
+    ]);
+    expect(notes[0].product).toMatchObject({ name: 'few kurta', size: 'M' });
+    // Staff do not manage products.
+    expect(await stockNotes(staff)).toHaveLength(0);
+  });
+
+  it('clears notifications from my own list only', async () => {
+    const owner = await signedIn(await addMember());
+    const manager = await signedIn(await addMember({ email: 'm@shop.test', role: 'manager' }));
+    const { agent, addressId } = await shopper();
+    await place(agent, addressId);
+    await place(agent, addressId);
+    const list = await until(async () => {
+      const d = await bell(owner);
+      return d.items.length === 2 && d;
+    });
+    const one = (await owner.post(`${BELL}/dismiss`).send({ ids: [list.items[0].id] })).body.data;
+    expect(one.items).toHaveLength(1);
+    expect(one.unread).toBe(1);
+    const none = (await owner.post(`${BELL}/dismiss`).send({})).body.data;
+    expect(none).toEqual({ items: [], unread: 0 });
+    expect((await bell(manager)).items).toHaveLength(2);
   });
 });

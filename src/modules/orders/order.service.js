@@ -13,7 +13,7 @@ import { getSettings } from '../settings/settings.service.js';
 import { notifyTeam } from '../notifications/notification.service.js';
 import { sendOrderCancelledEmail } from './orderEmails.js';
 import { Order } from './order.model.js';
-import { announceOrder, returnStock, takeStock } from './orderEffects.js';
+import { announceOrder, returnStock, stockAlerts, takeStock } from './orderEffects.js';
 import { priceBag } from './pricing.service.js';
 
 export { alertTeam, returnStock } from './orderEffects.js';
@@ -126,9 +126,10 @@ export async function placeOrder(customer, body, idempotencyKey) {
   await releaseUnpaid(customer);
 
   let order;
+  let stockLeft;
   for (let attempt = 1; !order; attempt += 1) {
     try {
-      order = await saveOrder(customer, body, address, idempotencyKey);
+      ({ order, stockLeft } = await saveOrder(customer, body, address, idempotencyKey));
     } catch (err) {
       // The same checkout sent twice at once: the first one made the order.
       if (err?.code === 11000 && err.keyPattern?.idempotencyKey) {
@@ -141,8 +142,10 @@ export async function placeOrder(customer, body, idempotencyKey) {
     }
   }
 
-  // Online orders are announced once paid (payment.service settle()).
+  // Online orders are announced once paid (payment.service settle()); their
+  // pieces are held already, so a size running low is said at once.
   if (order.status === 'placed') announceOrder(order);
+  stockAlerts(stockLeft);
   return { order, created: true };
 }
 
@@ -169,7 +172,7 @@ export async function placedView(customer, order) {
   return getMyOrder(customer, order.number);
 }
 
-/** The transaction that prices, takes the stock and saves the order. */
+/** The transaction that prices, takes the stock and saves the order. → { order, stockLeft } */
 function saveOrder(customer, body, address, idempotencyKey) {
   return withTransaction(async (session) => {
     const now = new Date();
@@ -213,7 +216,8 @@ function saveOrder(customer, body, address, idempotencyKey) {
       );
     }
 
-    if (!(await takeStock(priced.lines, session))) {
+    const left = await takeStock(priced.lines, session);
+    if (!left) {
       throw AppError.conflict('BAG_CHANGED', 'Some pieces in your bag have changed', {
         details: { quote: await priceBag({ customer, items: body.items }) },
       });
@@ -275,7 +279,7 @@ function saveOrder(customer, body, address, idempotencyKey) {
       ],
       { session },
     );
-    return created;
+    return { order: created, stockLeft: left };
   });
 }
 
