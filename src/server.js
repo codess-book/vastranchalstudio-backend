@@ -2,6 +2,8 @@ import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { createApp } from './app.js';
+import { PAYMENT_SWEEP_MINUTES } from './config/orders.js';
+import { startPaymentSweep } from './modules/payments/payment.service.js';
 import { startUploadCleanup } from './services/media/cleanup.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -43,6 +45,7 @@ async function start() {
     logger.info(`API listening on http://localhost:${env.port}${env.apiPrefix} [${env.nodeEnv}]`);
   });
   startUploadCleanup();
+  startPaymentSweep({ minutes: PAYMENT_SWEEP_MINUTES, isTest: env.isTest });
   server.on('error', (err) => {
     logger.fatal({ err }, 'HTTP server error');
     process.exit(1);

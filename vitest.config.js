@@ -32,6 +32,10 @@ export default defineConfig({
       CLOUDINARY_API_KEY: '123456789',
       CLOUDINARY_API_SECRET: 'test-secret',
       CLOUDINARY_FOLDER: 'vastranchal/test',
+      // Fake keys: tests answer Razorpay's API themselves (tests/helpers/razorpay.js).
+      RAZORPAY_KEY_ID: 'rzp_test_FakeKey1234',
+      RAZORPAY_KEY_SECRET: 'fake-razorpay-secret',
+      RAZORPAY_WEBHOOK_SECRET: 'fake-webhook-secret',
     },
   },
 });

@@ -72,6 +72,11 @@ export const MAX_LINE_QUANTITY = 10;
 /** How long an unfinished online payment holds the stock. */
 export const PAYMENT_HOLD_MINUTES = 30;
 
+/** How often the server checks unfinished payments and owed refunds. */
+export const PAYMENT_SWEEP_MINUTES = 5;
+/** Refund tries before the team is left to sort it out in Razorpay. */
+export const MAX_REFUND_ATTEMPTS = 3;
+
 /**
  * Cash on Delivery only for shoppers whose email is confirmed: fake COD
  * orders (returned unopened, paid shipping both ways) are the biggest loss

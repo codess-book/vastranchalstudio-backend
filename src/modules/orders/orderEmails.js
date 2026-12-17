@@ -257,3 +257,35 @@ export function sendNewOrderAlert(order, { to, adminUrl }) {
     html,
   });
 }
+
+/**
+ * Paid after the payment window closed, and the pieces had sold out
+ * meanwhile: no order was made and every rupee goes back.
+ */
+export function sendPaymentReturnedEmail(order) {
+  const first = firstName(order.contact.name);
+  const amount = rupees(order.totals.total);
+  const lines = [
+    `Your payment of ${amount} reached us after the time to pay had run out, and the pieces had sold out by then, so no order was made.`,
+    `We have sent the full ${amount} back to your original payment method. Banks usually show it in 5–7 working days.`,
+  ];
+  const hindi = [
+    `आपका ${amount} का भुगतान समय खत्म होने के बाद पहुँचा, और तब तक सामान बिक चुका था, इसलिए ऑर्डर नहीं बना।`,
+    `पूरे ${amount} आपके उसी पेमेंट तरीके में वापस भेज दिए गए हैं। बैंक में आने में आमतौर पर 5–7 कामकाजी दिन लगते हैं।`,
+  ];
+  const text = [`Hi ${first},`, '', ...lines, '', '— हिंदी में —', ...hindi].join('\n');
+  const html = layout({
+    heading: 'Your money is on its way back',
+    paragraphs: [`Hi ${escape(first)},`, ...lines.map(escape)],
+    button: { href: env.clientUrl, label: 'Visit the shop' },
+    after: ['Sorry for the trouble. Questions? Just reply to this email.'],
+    hindi: hindi.map(escape),
+    footer: FOOTER,
+  });
+  return sendEmail({
+    to: order.contact.email,
+    subject: `Your ${amount} is being refunded — Vastranchal Studio`,
+    text,
+    html,
+  });
+}

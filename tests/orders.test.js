@@ -277,9 +277,6 @@ describe('placing an order', () => {
     expect(res.status).toBe(422);
     expect(codeOf(res)).toBe('COD_EMAIL_UNCONFIRMED');
 
-    const { agent, addressId } = await shopper({ email: 'ok@mail.test' });
-    const online = await order(agent, addressId, bag([['silk-saree']]), { method: 'online' });
-    expect(codeOf(online)).toBe('PAYMENT_ONLINE_UNAVAILABLE');
     expect(await Order.countDocuments()).toBe(0);
   });
 

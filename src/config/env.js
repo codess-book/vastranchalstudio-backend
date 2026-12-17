@@ -60,6 +60,18 @@ const schema = z
     // "Continue with Google" for shoppers. Public (not a secret); empty turns it off.
     GOOGLE_CLIENT_ID: optionalString,
 
+    // Razorpay (online payments). Test keys (rzp_test_) until the store's own
+    // account passes KYC; empty turns online payment off (COD only).
+    RAZORPAY_KEY_ID: optionalString.pipe(
+      z
+        .string()
+        .regex(/^rzp_(test|live)_\w+$/, 'must look like rzp_test_... or rzp_live_...')
+        .optional(),
+    ),
+    RAZORPAY_KEY_SECRET: optionalString,
+    // Made by us and typed into Razorpay → Webhooks; proves a webhook came from Razorpay.
+    RAZORPAY_WEBHOOK_SECRET: optionalString,
+
     // console: printed in the terminal (development). memory: tests. brevo: real delivery.
     EMAIL_PROVIDER: z.enum(['console', 'memory', 'brevo']).default('console'),
     BREVO_API_KEY: optionalString,
@@ -81,6 +93,9 @@ const schema = z
     if (cfg.EMAIL_PROVIDER === 'brevo' && !/<[^>]+@[^>]+>/.test(cfg.EMAIL_FROM)) {
       fail('EMAIL_FROM', 'must look like: Vastranchal Studio <a-verified-sender@example.com>');
     }
+    if (Boolean(cfg.RAZORPAY_KEY_ID) !== Boolean(cfg.RAZORPAY_KEY_SECRET)) {
+      fail('RAZORPAY_KEY_SECRET', 'set both RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or neither');
+    }
     if (cfg.COOKIE_SAME_SITE === 'none' && !cfg.COOKIE_SECURE) {
       fail('COOKIE_SECURE', 'must be true when COOKIE_SAME_SITE=none');
     }
@@ -95,6 +110,10 @@ const schema = z
       }
       if (['console', 'memory'].includes(cfg.EMAIL_PROVIDER)) {
         fail('EMAIL_PROVIDER', 'production needs a real email provider (invites, password resets)');
+      }
+      // Without it a payment whose browser closed mid-way is only found by the sweep.
+      if (cfg.RAZORPAY_KEY_ID && !cfg.RAZORPAY_WEBHOOK_SECRET) {
+        fail('RAZORPAY_WEBHOOK_SECRET', 'is required in production when Razorpay is on');
       }
       for (const key of ['CLIENT_URL', 'ADMIN_URL']) {
         if (!cfg[key].startsWith('https://')) fail(key, 'must use https in production');
@@ -153,6 +172,14 @@ export const env = Object.freeze({
   }),
 
   google: Object.freeze({ clientId: cfg.GOOGLE_CLIENT_ID }),
+
+  razorpay: Object.freeze({
+    keyId: cfg.RAZORPAY_KEY_ID,
+    keySecret: cfg.RAZORPAY_KEY_SECRET,
+    webhookSecret: cfg.RAZORPAY_WEBHOOK_SECRET,
+    isConfigured: Boolean(cfg.RAZORPAY_KEY_ID && cfg.RAZORPAY_KEY_SECRET),
+    isLive: Boolean(cfg.RAZORPAY_KEY_ID?.startsWith('rzp_live_')),
+  }),
 
   email: Object.freeze({
     provider: cfg.EMAIL_PROVIDER,

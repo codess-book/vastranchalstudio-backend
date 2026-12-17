@@ -126,6 +126,16 @@ const orderSchema = new Schema(
       gatewayPaymentId: { type: String, default: null },
       channel: { type: String, default: null },
       paidAt: { type: Date, default: null },
+      // Money going back (online payments only). id: Razorpay's refund id.
+      // status: pending | processed | failed. A failed try is retried by the
+      // payment sweep, at most MAX_REFUND_ATTEMPTS times; then the team acts.
+      refund: {
+        id: { type: String, default: null },
+        status: { type: String, default: null },
+        attempts: { type: Number, default: 0 },
+        startedAt: { type: Date, default: null },
+        doneAt: { type: Date, default: null },
+      },
     },
     status: { type: String, enum: ORDER_STATUSES, required: true },
     history: { type: [historySchema], default: [] },
@@ -162,5 +172,10 @@ orderSchema.index(
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
 );
 orderSchema.index({ holdUntil: 1 }, { partialFilterExpression: { status: 'pending_payment' } });
+orderSchema.index(
+  { 'payment.gatewayOrderId': 1 },
+  { partialFilterExpression: { 'payment.gatewayOrderId': { $type: 'string' } } },
+);
+orderSchema.index({ 'payment.status': 1, 'payment.method': 1 });
 
 export const Order = mongoose.model('Order', orderSchema);

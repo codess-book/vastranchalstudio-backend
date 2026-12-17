@@ -12,8 +12,21 @@ const options = {
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
-/** Applied to every API route. */
-export const apiLimiter = rateLimit({ ...options, windowMs: FIFTEEN_MINUTES, limit: 300 });
+/** Applied to every shop route, per address (the admin has its own, below). */
+export const apiLimiter = rateLimit({
+  ...options,
+  windowMs: FIFTEEN_MINUTES,
+  limit: 300,
+  skip: (req) => env.isTest || req.path.startsWith('/admin/'),
+});
+
+/**
+ * The admin, per address. Higher, because a whole team often works from one
+ * shop connection, and each open admin tab checks the bell, the order list
+ * and the dashboard by itself (about 60 requests per tab per 15 minutes).
+ * Still low enough that nobody can hammer the sign-in checks.
+ */
+export const adminLimiter = rateLimit({ ...options, windowMs: FIFTEEN_MINUTES, limit: 2000 });
 
 /** Password, invite and OTP routes, per address. */
 export const authLimiter = rateLimit({ ...options, windowMs: FIFTEEN_MINUTES, limit: 10 });

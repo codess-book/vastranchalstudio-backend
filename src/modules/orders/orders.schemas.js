@@ -74,3 +74,10 @@ export const cancelBody = z.object({
 });
 
 export const trackBody = z.object({ number: orderNumber, phone });
+
+/** Razorpay checkout's answer, as the browser got it (checked by signature). */
+export const verifyPaymentBody = z.object({
+  paymentId: z.string().regex(/^pay_[A-Za-z0-9]{6,40}$/, 'PAYMENT_NOT_VERIFIED'),
+  gatewayOrderId: z.string().regex(/^order_[A-Za-z0-9]{6,40}$/, 'PAYMENT_NOT_VERIFIED'),
+  signature: z.string().regex(/^[a-f0-9]{64}$/, 'PAYMENT_NOT_VERIFIED'),
+});

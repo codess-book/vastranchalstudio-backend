@@ -1,18 +1,22 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
-import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { SHOPPER_CANCELLABLE } from '../../config/orders.js';
 import { AppError } from '../../utils/AppError.js';
 import { paginate } from '../../utils/pagination.js';
 import { withTransaction } from '../../utils/transaction.js';
 import { Customer } from '../account/customer.model.js';
-import { Product } from '../catalog/product.model.js';
 import { Coupon } from '../coupons/coupon.model.js';
+import * as payments from '../payments/payment.service.js';
+import * as razorpay from '../payments/razorpay.js';
 import { getSettings } from '../settings/settings.service.js';
-import { sendNewOrderAlert, sendOrderCancelledEmail, sendOrderPlacedEmail } from './orderEmails.js';
+import { notifyTeam } from '../notifications/notification.service.js';
+import { sendOrderCancelledEmail } from './orderEmails.js';
 import { Order } from './order.model.js';
+import { announceOrder, returnStock, takeStock } from './orderEffects.js';
 import { priceBag } from './pricing.service.js';
+
+export { alertTeam, returnStock } from './orderEffects.js';
 
 const DAY = 86_400_000;
 
@@ -72,19 +76,9 @@ export function shopperOrder(order, { deliveryDays } = {}) {
 const deliveryDays = async () => (await getSettings()).shipping.deliveryDays;
 
 /** The shopper's checkout, priced by the server (nothing is saved). */
-export function quote(customer, body) {
-  return priceBag({ customer, items: body.items, couponCode: body.couponCode });
-}
-
-/** Puts pieces back on the shelf (cancelled or expired orders), once. */
-export async function returnStock(order, session) {
-  for (const line of order.items) {
-    await Product.updateOne(
-      { _id: line.product, 'sizes.size': line.size },
-      { $inc: { 'sizes.$.stock': line.quantity } },
-      { session },
-    );
-  }
+export async function quote(customer, body) {
+  const priced = await priceBag({ customer, items: body.items, couponCode: body.couponCode });
+  return { ...priced, online: { available: razorpay.isReady() } };
 }
 
 /**
@@ -103,14 +97,18 @@ export async function returnStock(order, session) {
 export async function placeOrder(customer, body, idempotencyKey) {
   if (idempotencyKey) {
     const done = await Order.findOne({ customer: customer._id, idempotencyKey });
-    if (done) return { order: done, created: false };
+    // A payment that ran out frees its key: the same checkout may try again.
+    if (done?.status === 'expired') {
+      await Order.updateOne({ _id: done._id }, { $set: { idempotencyKey: null } });
+    } else if (done) {
+      return { order: done, created: false };
+    }
   }
 
-  // TODO(payments): Razorpay (step O3) makes 'online' orders pending_payment.
-  if (body.paymentMethod !== 'cod') {
+  if (body.paymentMethod === 'online' && !razorpay.isReady()) {
     throw AppError.unprocessable(
       'PAYMENT_ONLINE_UNAVAILABLE',
-      'Online payment is not available yet. Please choose Cash on Delivery.',
+      'Online payment is not available right now. Please choose Cash on Delivery.',
       { field: 'paymentMethod' },
     );
   }
@@ -122,6 +120,10 @@ export async function placeOrder(customer, body, idempotencyKey) {
     });
   }
   const address = saved.toObject();
+
+  // An earlier payment this shopper left unfinished stops holding its pieces
+  // (if it is paid after all, the payment takes them again or is refunded).
+  await releaseUnpaid(customer);
 
   let order;
   for (let attempt = 1; !order; attempt += 1) {
@@ -139,24 +141,32 @@ export async function placeOrder(customer, body, idempotencyKey) {
     }
   }
 
-  Promise.resolve()
-    .then(() => sendOrderPlacedEmail(order))
-    .catch((err) => logger.error({ err, order: order.number }, 'Order email failed'));
-  alertTeam(order);
+  // Online orders are announced once paid (payment.service settle()).
+  if (order.status === 'placed') announceOrder(order);
   return { order, created: true };
 }
 
+async function releaseUnpaid(customer) {
+  const unpaid = await Order.find(
+    { customer: customer._id, status: 'pending_payment' },
+    '_id number',
+  ).lean();
+  for (const o of unpaid) {
+    await payments
+      .expireOrder(o._id, 'a new checkout was started')
+      .catch((err) => logger.warn({ err, order: o.number }, 'Could not release an unpaid order'));
+  }
+}
+
 /**
- * Tells the team a new order is waiting, at the store's email (Settings →
- * Store). Nothing is sent while that email is not set.
+ * The checkout's answer: the order, plus what Razorpay's window needs while
+ * an online order waits for its payment.
  */
-export function alertTeam(order) {
-  Promise.resolve()
-    .then(async () => {
-      const to = (await getSettings()).store.email;
-      if (to) await sendNewOrderAlert(order, { to, adminUrl: env.adminUrl });
-    })
-    .catch((err) => logger.error({ err, order: order.number }, 'New order alert failed'));
+export async function placedView(customer, order) {
+  if (order.status === 'pending_payment') {
+    return { ...shopperOrder(order), checkout: await payments.startPayment(order) };
+  }
+  return getMyOrder(customer, order.number);
 }
 
 /** The transaction that prices, takes the stock and saves the order. */
@@ -188,7 +198,8 @@ function saveOrder(customer, body, address, idempotencyKey) {
         details: { quote: priced },
       });
     }
-    if (!priced.cod.available) {
+    const online = body.paymentMethod === 'online';
+    if (!online && !priced.cod.available) {
       throw AppError.unprocessable(priced.cod.reason.code, 'Cash on Delivery is not available', {
         field: 'paymentMethod',
         params: priced.cod.reason.params,
@@ -202,23 +213,10 @@ function saveOrder(customer, body, address, idempotencyKey) {
       );
     }
 
-    for (const line of priced.lines) {
-      const taken = await Product.updateOne(
-        {
-          _id: line.product,
-          status: 'active',
-          sizes: mongoose.trusted({
-            $elemMatch: { size: line.size, stock: { $gte: line.quantity } },
-          }),
-        },
-        { $inc: { 'sizes.$.stock': -line.quantity } },
-        { session },
-      );
-      if (taken.modifiedCount !== 1) {
-        throw AppError.conflict('BAG_CHANGED', 'Some pieces in your bag have changed', {
-          details: { quote: await priceBag({ customer, items: body.items }) },
-        });
-      }
+    if (!(await takeStock(priced.lines, session))) {
+      throw AppError.conflict('BAG_CHANGED', 'Some pieces in your bag have changed', {
+        details: { quote: await priceBag({ customer, items: body.items }) },
+      });
     }
 
     const by = { kind: 'customer', id: customer._id, name: customer.name };
@@ -267,9 +265,11 @@ function saveOrder(customer, body, address, idempotencyKey) {
           coupon: priced.coupon
             ? { code: priced.coupon.code, type: priced.coupon.type }
             : { code: null, type: null },
-          payment: { method: 'cod', status: 'pending' },
-          status: 'placed',
-          history: [{ status: 'placed', at: now, by }],
+          payment: { method: online ? 'online' : 'cod', status: 'pending' },
+          // Online: the pieces wait for the payment, for a short time.
+          status: online ? 'pending_payment' : 'placed',
+          holdUntil: online ? payments.holdUntil(now.getTime()) : null,
+          history: [{ status: online ? 'pending_payment' : 'placed', at: now, by }],
           idempotencyKey: idempotencyKey ?? null,
         },
       ],
@@ -346,6 +346,8 @@ export async function cancelMyOrder(customer, number, { reason, note }) {
   Promise.resolve()
     .then(() => sendOrderCancelledEmail(order))
     .catch((err) => logger.error({ err, order: order.number }, 'Cancel email failed'));
+  payments.refundInBackground(order);
+  notifyTeam('order_cancelled', order);
   return shopperOrder(order, { deliveryDays: await deliveryDays() });
 }
 

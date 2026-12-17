@@ -14,7 +14,8 @@ import { withTransaction } from '../../utils/transaction.js';
 import { recordActivity } from '../activity/activity.service.js';
 import { AdminUser } from '../admin/adminUser.model.js';
 import { getSettings } from '../settings/settings.service.js';
-import { returnStock } from './order.service.js';
+import { refundInBackground } from '../payments/payment.service.js';
+import { returnStock } from './orderEffects.js';
 import { Order } from './order.model.js';
 import {
   sendOrderCancelledEmail,
@@ -234,6 +235,7 @@ async function adminOrder(req, order) {
     paymentChannel: o.payment.channel,
     paymentStatus: o.payment.status,
     paymentRef: o.payment.gatewayPaymentId,
+    refundRef: o.payment.refund?.id ?? null,
     paidAt: o.payment.paidAt,
     courier: o.courier?.trackingId ? o.courier : null,
     deliveredAt: o.deliveredAt,
@@ -424,6 +426,8 @@ export async function cancelOrder(req, id, { reason, note, restock }) {
     return updated;
   });
   tellShopper(order, 'cancelled');
+  // Paid online: the money goes back by itself (retried by the payment sweep).
+  refundInBackground(order);
   return adminOrder(req, order);
 }
 

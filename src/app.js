@@ -10,6 +10,7 @@ import { logger } from './config/logger.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { notFound } from './middlewares/notFound.js';
 import { apiLimiter } from './middlewares/rateLimiter.js';
+import { paymentsRouter, WEBHOOK_PATH } from './modules/payments/payments.routes.js';
 import { apiRouter } from './routes/index.js';
 import { AppError } from './utils/AppError.js';
 
@@ -57,10 +58,21 @@ export function createApp() {
     }),
   );
   app.use(compression());
-  app.use(express.json({ limit: '100kb' }));
+  const webhookUrl = `${env.apiPrefix}${WEBHOOK_PATH}`;
+  app.use(
+    express.json({
+      limit: '100kb',
+      // Webhook signatures are over the exact bytes sent, so keep them for that route.
+      verify: (req, _res, buf) => {
+        if (req.originalUrl === webhookUrl) req.rawBody = buf;
+      },
+    }),
+  );
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   app.use(cookieParser());
 
+  // Razorpay's server: not a browser, so no rate limit per address or cookies.
+  app.use(`${env.apiPrefix}/payments`, paymentsRouter);
   app.use(env.apiPrefix, apiLimiter, apiRouter);
 
   app.use(notFound);

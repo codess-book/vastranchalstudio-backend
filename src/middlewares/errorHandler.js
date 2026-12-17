@@ -81,7 +81,12 @@ export function errorHandler(err, req, res, _next) {
   const known = normalize(err);
 
   if (known) {
-    req.log.warn({ code: known.code, statusCode: known.statusCode }, known.message);
+    // A service we depend on failed (502): keep its reason for whoever reads the logs.
+    const level = known.statusCode >= 500 ? 'error' : 'warn';
+    req.log[level](
+      { code: known.code, statusCode: known.statusCode, err: known.cause },
+      known.message,
+    );
   } else {
     req.log.error({ err }, 'Unhandled error');
   }
