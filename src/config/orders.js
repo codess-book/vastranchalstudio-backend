@@ -86,3 +86,41 @@ export const COD_NEEDS_CONFIRMED_EMAIL = true;
  */
 export const GST = Object.freeze({ lowRate: 5, highRate: 18, threshold: 2500, shippingRate: 18 });
 export const gstRateFor = (unitPrice) => (unitPrice > GST.threshold ? GST.highRate : GST.lowRate);
+
+/**
+ * The team's path for an order: each status can only move to the next one
+ * (no skipping from packed to delivered, no going back). Cancelling is its
+ * own action, allowed until the parcel leaves (STORE_CANCELLABLE).
+ */
+export const ORDER_FLOW = Object.freeze([
+  'placed',
+  'confirmed',
+  'packed',
+  'shipped',
+  'out_for_delivery',
+  'delivered',
+]);
+export const nextStatus = (status) => {
+  const i = ORDER_FLOW.indexOf(status);
+  return i >= 0 && i < ORDER_FLOW.length - 1 ? ORDER_FLOW[i + 1] : null;
+};
+
+/** The team may cancel until the courier has the parcel (same as shoppers). */
+export const STORE_CANCELLABLE = SHOPPER_CANCELLABLE;
+
+/** Why the store cancels (the admin shows these words; saved as the code). */
+export const STORE_CANCEL_REASONS = Object.freeze([
+  'out_of_stock',
+  'customer_asked',
+  'unreachable',
+  'not_serviceable',
+  'suspected_fake',
+  'other',
+]);
+
+/** Team notes on an order: never shown to the shopper. */
+export const NOTE_MAX_LENGTH = 500;
+export const MAX_NOTES = 100;
+
+/** Orders moved in one go from the list (select several → "Mark packed"). */
+export const MAX_BULK_ORDERS = 50;

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
+import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { SHOPPER_CANCELLABLE } from '../../config/orders.js';
 import { AppError } from '../../utils/AppError.js';
@@ -9,7 +10,7 @@ import { Customer } from '../account/customer.model.js';
 import { Product } from '../catalog/product.model.js';
 import { Coupon } from '../coupons/coupon.model.js';
 import { getSettings } from '../settings/settings.service.js';
-import { sendOrderCancelledEmail, sendOrderPlacedEmail } from './orderEmails.js';
+import { sendNewOrderAlert, sendOrderCancelledEmail, sendOrderPlacedEmail } from './orderEmails.js';
 import { Order } from './order.model.js';
 import { priceBag } from './pricing.service.js';
 
@@ -76,7 +77,7 @@ export function quote(customer, body) {
 }
 
 /** Puts pieces back on the shelf (cancelled or expired orders), once. */
-async function returnStock(order, session) {
+export async function returnStock(order, session) {
   for (const line of order.items) {
     await Product.updateOne(
       { _id: line.product, 'sizes.size': line.size },
@@ -141,7 +142,21 @@ export async function placeOrder(customer, body, idempotencyKey) {
   Promise.resolve()
     .then(() => sendOrderPlacedEmail(order))
     .catch((err) => logger.error({ err, order: order.number }, 'Order email failed'));
+  alertTeam(order);
   return { order, created: true };
+}
+
+/**
+ * Tells the team a new order is waiting, at the store's email (Settings →
+ * Store). Nothing is sent while that email is not set.
+ */
+export function alertTeam(order) {
+  Promise.resolve()
+    .then(async () => {
+      const to = (await getSettings()).store.email;
+      if (to) await sendNewOrderAlert(order, { to, adminUrl: env.adminUrl });
+    })
+    .catch((err) => logger.error({ err, order: order.number }, 'New order alert failed'));
 }
 
 /** The transaction that prices, takes the stock and saves the order. */

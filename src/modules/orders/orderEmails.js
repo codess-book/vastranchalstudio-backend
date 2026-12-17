@@ -152,3 +152,108 @@ export function sendOrderCancelledEmail(order) {
     html,
   });
 }
+
+/** One short "your order moved" email: shipped, out for delivery, delivered. */
+function statusEmail(order, { subject, heading, lines, hindi }) {
+  const first = firstName(order.contact.name);
+  const link = orderLink(order);
+  const text = [
+    `Hi ${first},`,
+    '',
+    ...lines,
+    `See your order: ${link}`,
+    '',
+    '— हिंदी में —',
+    ...hindi.map((line) => line.replace(/<[^>]+>/g, '')),
+  ].join('\n');
+  const html = layout({
+    heading,
+    paragraphs: [`Hi ${escape(first)},`, ...lines.map(escape)],
+    button: { href: link, label: 'Track my order' },
+    after: ['Questions? Just reply to this email or message us on WhatsApp.'],
+    hindi: hindi.map(escape),
+    footer: FOOTER,
+  });
+  return sendEmail({ to: order.contact.email, subject, text, html });
+}
+
+/** "Your order is on its way", with the courier and tracking number. */
+export function sendOrderShippedEmail(order) {
+  const { name, trackingId } = order.courier;
+  const cod = order.payment.method === 'cod' && order.payment.status === 'pending';
+  return statusEmail(order, {
+    subject: `Order ${order.number} is on its way — Vastranchal Studio`,
+    heading: 'Your order is on its way',
+    lines: [
+      `Your order ${order.number} has been handed to ${name}. Tracking number: ${trackingId}.`,
+      cod ? `Please keep ${rupees(order.totals.total)} ready for the delivery person.` : '',
+    ].filter(Boolean),
+    hindi: [
+      `आपका ऑर्डर ${order.number} ${name} को सौंप दिया गया है। ट्रैकिंग नंबर: ${trackingId}।`,
+      cod ? `डिलीवरी के समय ${rupees(order.totals.total)} तैयार रखें।` : '',
+    ].filter(Boolean),
+  });
+}
+
+export function sendOrderOutForDeliveryEmail(order) {
+  const cod = order.payment.method === 'cod' && order.payment.status === 'pending';
+  return statusEmail(order, {
+    subject: `Order ${order.number} arrives today — Vastranchal Studio`,
+    heading: 'Arriving today',
+    lines: [
+      `Your order ${order.number} is out for delivery. Please keep your phone close.`,
+      cod ? `Amount to pay: ${rupees(order.totals.total)} (cash or UPI).` : '',
+    ].filter(Boolean),
+    hindi: [
+      `आपका ऑर्डर ${order.number} आज पहुँचेगा। कृपया फ़ोन पास रखें।`,
+      cod ? `देने की रकम: ${rupees(order.totals.total)} (कैश या UPI)।` : '',
+    ].filter(Boolean),
+  });
+}
+
+export function sendOrderDeliveredEmail(order, { returnDays }) {
+  return statusEmail(order, {
+    subject: `Order ${order.number} delivered — Vastranchal Studio`,
+    heading: 'Delivered!',
+    lines: [
+      `Your order ${order.number} has been delivered. We hope you love it!`,
+      `Not the right fit? You can ask for a return or exchange within ${returnDays} days.`,
+    ],
+    hindi: [
+      `आपका ऑर्डर ${order.number} डिलीवर हो गया है। उम्मीद है आपको पसंद आएगा!`,
+      `फ़िटिंग सही नहीं? ${returnDays} दिन के अंदर रिटर्न या बदलाव माँग सकते हैं।`,
+    ],
+  });
+}
+
+/**
+ * "New order" for the team, at the store's email (Settings → Store). Has
+ * what's needed to act (number, amount, payment, city), not the full
+ * address: the admin panel has that behind a sign-in.
+ */
+export function sendNewOrderAlert(order, { to, adminUrl }) {
+  const pay = PAYMENT_WORDS[order.payment.method].en;
+  const units = order.items.reduce((n, i) => n + i.quantity, 0);
+  const link = `${adminUrl}/orders?q=${encodeURIComponent(order.number)}`;
+  const lines = [
+    `Order ${order.number}: ${rupees(order.totals.total)} · ${pay}`,
+    `${units} ${units === 1 ? 'piece' : 'pieces'} · ${order.address.city}, ${order.address.state}`,
+    ...itemsText(order),
+  ];
+  const html = layout({
+    heading: `New order ${escape(order.number)}`,
+    paragraphs: lines.map(escape),
+    button: { href: link, label: 'Open in admin' },
+    after: ['Please confirm it in the admin panel.'],
+    hindi: [
+      `नया ऑर्डर ${escape(order.number)}: ${rupees(order.totals.total)} (${PAYMENT_WORDS[order.payment.method].hi})। एडमिन में कन्फ़र्म करें।`,
+    ],
+    footer: 'Vastranchal Studio admin · sent for every new order.',
+  });
+  return sendEmail({
+    to,
+    subject: `New order ${order.number} · ${rupees(order.totals.total)} · ${pay}`,
+    text: [...lines, '', `Open: ${link}`].join('\n'),
+    html,
+  });
+}

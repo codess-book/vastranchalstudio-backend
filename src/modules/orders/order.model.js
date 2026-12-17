@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 import { INDIAN_STATES } from '../../config/settings.js';
-import { ORDER_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES } from '../../config/orders.js';
+import {
+  NOTE_MAX_LENGTH,
+  ORDER_STATUSES,
+  PAYMENT_METHODS,
+  PAYMENT_STATUSES,
+} from '../../config/orders.js';
 
 const { Schema } = mongoose;
 
@@ -61,6 +66,16 @@ const historySchema = new Schema(
     note: { type: String, default: '' },
   },
   { _id: false },
+);
+
+/** A team note: for the team only, never shown to the shopper. */
+const noteSchema = new Schema(
+  {
+    text: { type: String, required: true, maxlength: NOTE_MAX_LENGTH },
+    at: { type: Date, required: true },
+    by: { type: actorSchema, required: true },
+  },
+  { _id: true },
 );
 
 /**
@@ -125,6 +140,7 @@ const orderSchema = new Schema(
       trackingId: { type: String, default: null },
     },
     deliveredAt: { type: Date, default: null },
+    notes: { type: [noteSchema], default: [] },
     // Online payments not finished by then give their stock back.
     holdUntil: { type: Date, default: null },
     stockReturned: { type: Boolean, default: false },
@@ -136,6 +152,9 @@ const orderSchema = new Schema(
 orderSchema.index({ number: 1 }, { unique: true });
 orderSchema.index({ customer: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: 1 });
+orderSchema.index({ createdAt: -1 });
+orderSchema.index({ 'contact.phone': 1 });
+orderSchema.index({ 'address.phone': 1 });
 orderSchema.index({ 'coupon.code': 1, status: 1 });
 orderSchema.index({ 'items.product': 1, createdAt: -1 });
 orderSchema.index(

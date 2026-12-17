@@ -12,6 +12,7 @@ import { mediaRouter } from '../catalog/media.routes.js';
 import { productRouter, stockRouter } from '../catalog/product.routes.js';
 import { contentRouter } from '../content/content.routes.js';
 import { couponRouter } from '../coupons/coupon.routes.js';
+import { adminOrdersRouter, dashboardRouter } from '../orders/adminOrders.routes.js';
 import { settingsRouter } from '../settings/settings.routes.js';
 import * as schemas from './admin.schemas.js';
 import * as auth from './adminAuth.service.js';
@@ -159,3 +160,8 @@ adminRouter.use(contentRouter);
 
 adminRouter.use('/settings', settingsRouter);
 adminRouter.use('/coupons', couponRouter);
+
+// ── Orders and the dashboard ────────────────────────────────────────────────
+
+adminRouter.use('/orders', adminOrdersRouter);
+adminRouter.use('/dashboard', dashboardRouter);
