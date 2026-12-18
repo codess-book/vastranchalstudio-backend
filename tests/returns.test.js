@@ -47,13 +47,16 @@ const bag = () => [
 
 async function place(agent, addressId, { paymentMethod = 'cod', items = bag(), couponCode } = {}) {
   const q = await agent.post(`${URL}/checkout/quote`).send({ items, couponCode });
-  const res = await agent.post(`${URL}/orders`).set('Idempotency-Key', newKey()).send({
-    items,
-    addressId,
-    paymentMethod,
-    couponCode,
-    expectedTotal: q.body.data.totals.total,
-  });
+  const res = await agent
+    .post(`${URL}/orders`)
+    .set('Idempotency-Key', newKey())
+    .send({
+      items,
+      addressId,
+      paymentMethod,
+      couponCode,
+      expectedTotal: q.body.data.totals.total + (paymentMethod === 'cod' ? q.body.data.cod.fee : 0),
+    });
   if (res.status !== 201) throw new Error(JSON.stringify(res.body));
   return res.body.data;
 }

@@ -24,6 +24,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
     freeShippingMin: 999,
     shippingFee: 79,
     codEnabled: true,
+    // Added to Cash on Delivery orders only: COD costs the store more
+    // (courier COD fee, parcels refused at the door). 0 = no charge.
+    codFee: 49,
     codLimit: 10_000,
     dispatchHours: 24,
     deliveryDays: '3–7',
@@ -32,6 +35,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   returns: { returnDays: 7, exchanges: false, refundDays: '5–7' },
   topBar: { messages: ['Cash on Delivery available', '100% secure payments'] },
   customers: { topSpend: 30_000 },
+  // The price helper on the product page (admin only, never sent to the shop):
+  // what one order costs the store, so a price leaves the amount it wants.
+  //   gatewayPercent  Razorpay's fee with its GST (2% + 18% = 2.36)
+  //   shipCost        what Shiprocket charges for one parcel, roughly
+  //   packCost        box, bag, tag and tape
+  //   roundTo         '49' → ₹1,649 / ₹1,699; '99' → ₹1,699; 'none' → exact
+  pricing: { gatewayPercent: 2.36, shipCost: 70, packCost: 20, roundTo: '49' },
 });
 
 export const SETTINGS_SECTIONS = Object.freeze(Object.keys(DEFAULT_SETTINGS));

@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { addMember, signedIn } from './helpers/admin.js';
+import request from 'supertest';
+import { addMember, app, signedIn } from './helpers/admin.js';
 
 const URL = '/api/v1/admin/settings';
 
@@ -21,6 +22,7 @@ describe('store settings', () => {
       'returns',
       'topBar',
       'customers',
+      'pricing',
     ]);
     // Only the owner may change them.
     const put = await staff.put(`${URL}/shipping`).send(res.body.data.shipping);
@@ -110,5 +112,24 @@ describe('store settings', () => {
     const ok = await owner.put(`${URL}/legal`).send({ ...full, gstin: '23abcde1234f1z5' });
     expect(ok.status).toBe(200);
     expect(ok.body.data.gstin).toBe('23ABCDE1234F1Z5');
+  });
+
+  it('keeps the price helper costs for the team, never for the shop', async () => {
+    const saved = await owner
+      .put(`${URL}/pricing`)
+      .send({ gatewayPercent: '2.357', shipCost: '65', packCost: 15, roundTo: '49' });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data).toEqual({
+      gatewayPercent: 2.36,
+      shipCost: 65,
+      packCost: 15,
+      roundTo: '49',
+    });
+    const bad = await owner
+      .put(`${URL}/pricing`)
+      .send({ gatewayPercent: 40, shipCost: 65, packCost: 15, roundTo: '49' });
+    expect(bad.status).toBe(422);
+    const shop = await request(app).get('/api/v1/store/settings');
+    expect(shop.body.data.pricing).toBeUndefined();
   });
 });

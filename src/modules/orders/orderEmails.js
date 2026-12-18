@@ -40,6 +40,7 @@ function itemsHtml(order) {
 ${rows}
 ${t.couponDiscount ? sum(`Coupon ${escape(order.coupon.code)}`, `−${rupees(t.couponDiscount)}`) : ''}
 ${sum('Delivery', t.shipping ? rupees(t.shipping) : 'Free')}
+${t.codFee ? sum('Cash on Delivery charge', rupees(t.codFee)) : ''}
 <tr><td style="padding:8px 0;font-size:15px;color:#211915;font-weight:bold">Total</td><td style="padding:8px 0;font-size:15px;color:#211915;font-weight:bold;text-align:right">${rupees(t.total)}</td></tr>
 </table>`;
 }
@@ -66,6 +67,7 @@ export function sendOrderPlacedEmail(order) {
       ? `Coupon ${order.coupon.code}: −${rupees(order.totals.couponDiscount)}`
       : '',
     `Delivery: ${order.totals.shipping ? rupees(order.totals.shipping) : 'Free'}`,
+    order.totals.codFee ? `Cash on Delivery charge: ${rupees(order.totals.codFee)}` : '',
     `Total: ${rupees(order.totals.total)} (${pay.en})`,
     '',
     `Delivering to: ${addressLine(order.address)}`,

@@ -49,7 +49,8 @@ async function placeOrder({ agent, addressId }, lines = [['silk-saree', 1]]) {
       items,
       addressId,
       paymentMethod: 'cod',
-      expectedTotal: quote.body.data.totals.total,
+      // COD adds its charge to the total the shopper sees.
+      expectedTotal: quote.body.data.totals.total + quote.body.data.cod.fee,
     });
   if (res.status !== 201) throw new Error(JSON.stringify(res.body));
   return Order.findOne({ number: res.body.data.number });
@@ -106,7 +107,7 @@ describe('admin orders list', () => {
       phone: '9876543210',
       city: 'Indore',
       units: 1,
-      total: 6000,
+      total: 6049, // ₹6,000 + ₹49 Cash on Delivery charge
       paymentMethod: 'cod',
       paymentStatus: 'pending',
       status: 'placed',
@@ -330,7 +331,7 @@ describe('order detail and notes', () => {
     expect(forOwner.notes).toHaveLength(1);
     expect(forOwner.customer).toMatchObject({ name: 'Priya Sharma', email: 'priya@mail.test' });
     expect(forOwner.address.line1).toBe('12, Rose Villa');
-    expect(forOwner.customerStats).toMatchObject({ orders: 2, spent: 6679 });
+    expect(forOwner.customerStats).toMatchObject({ orders: 2, spent: 6049 + 728 });
 
     const forStaff = (await staff.get(`${ADMIN}/orders/${order._id}`)).body.data;
     expect(forStaff.customerStats.spent).toBeUndefined();
@@ -356,7 +357,7 @@ describe('the team hears about new orders', () => {
     await tick();
     const alert = outbox.find((m) => m.to === 'team@shop.test');
     expect(alert.subject).toContain(order.number);
-    expect(alert.subject).toContain('₹6,000');
+    expect(alert.subject).toContain('₹6,049');
     expect(alert.text).not.toContain('Rose Villa');
   });
 });
@@ -374,7 +375,7 @@ describe('dashboard', () => {
     const d = res.body.data;
     expect(d.attention).toMatchObject({ toConfirm: 1, toPack: 0, toShip: 1, bigCod: 1 });
     expect(d.kpis.orders[0]).toBe(2);
-    expect(d.kpis.sales[0]).toBe(6000 + 679);
+    expect(d.kpis.sales[0]).toBe(6049 + 728); // with the ₹49 COD charge
     expect(d.kpis.newCustomers[0]).toBe(1);
     expect(d.recentOrders).toHaveLength(2);
     expect(d.series.reduce((n, b) => n + b.orders, 0)).toBe(2);

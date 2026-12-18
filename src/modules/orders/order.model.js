@@ -111,6 +111,8 @@ const orderSchema = new Schema(
       subtotal: { type: Number, required: true },
       couponDiscount: { type: Number, default: 0 },
       shipping: { type: Number, default: 0 },
+      // Cash on Delivery charge (Settings → Shipping); 0 for online payments.
+      codFee: { type: Number, default: 0 },
       total: { type: Number, required: true },
     },
     coupon: {

@@ -141,8 +141,16 @@ async function checkCoupon(code, subtotal, customerId, session) {
   return { coupon };
 }
 
-/** Whether this shopper may pay on delivery for this total, and if not, why. */
+/**
+ * Whether this shopper may pay on delivery for this total, and if not, why;
+ * fee: what COD adds to the total (Settings → Shipping).
+ */
 function codFor(customer, total, shipping) {
+  const fee = shipping.codFee ?? 0;
+  return { ...codRule(customer, total + fee, shipping), fee };
+}
+
+function codRule(customer, total, shipping) {
   if (!shipping.codEnabled) return { available: false, reason: { code: 'COD_OFF' } };
   if (total > shipping.codLimit) {
     return {
@@ -164,7 +172,7 @@ function codFor(customer, total, shipping) {
  *   totals: { count, mrp, subtotal, couponDiscount, shipping, total, savings },
  *   coupon: { code, type, value, ... } | null,
  *   couponProblem: { code, params } | null,
- *   cod: { available, reason },
+ *   cod: { available, reason, fee }: totals.total is the online price; COD adds fee,
  *   freeShippingMin,
  * }
  * Lines with a problem are left out of the money.

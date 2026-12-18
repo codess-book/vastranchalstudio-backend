@@ -9,9 +9,14 @@ export async function getSettings() {
   const doc = await Settings.findById('store').lean();
   const saved = doc?.sections ?? {};
   return Object.fromEntries(
+    // A section saved before a setting existed gets that setting's default.
     Object.entries(DEFAULT_SETTINGS).map(([key, value]) => [
       key,
-      structuredClone(saved[key] ?? value),
+      structuredClone(
+        saved[key] && value && typeof value === 'object' && !Array.isArray(value)
+          ? { ...value, ...saved[key] }
+          : (saved[key] ?? value),
+      ),
     ]),
   );
 }

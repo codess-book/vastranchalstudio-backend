@@ -196,13 +196,16 @@ function saveOrder(customer, body, address, idempotencyKey) {
         details: { quote: priced },
       });
     }
-    if (priced.totals.total !== body.expectedTotal) {
+    const online = body.paymentMethod === 'online';
+    // Cash on Delivery adds its charge; the shopper saw the total with it.
+    const codFee = online ? 0 : priced.cod.fee;
+    const total = priced.totals.total + codFee;
+    if (total !== body.expectedTotal) {
       throw AppError.conflict('PRICE_CHANGED', 'The total has changed', {
-        params: { total: priced.totals.total },
+        params: { total },
         details: { quote: priced },
       });
     }
-    const online = body.paymentMethod === 'online';
     if (!online && !priced.cod.available) {
       throw AppError.unprocessable(priced.cod.reason.code, 'Cash on Delivery is not available', {
         field: 'paymentMethod',
@@ -265,7 +268,8 @@ function saveOrder(customer, body, address, idempotencyKey) {
             subtotal: priced.totals.subtotal,
             couponDiscount: priced.totals.couponDiscount,
             shipping: priced.totals.shipping,
-            total: priced.totals.total,
+            codFee,
+            total,
           },
           coupon: priced.coupon
             ? { code: priced.coupon.code, type: priced.coupon.type }

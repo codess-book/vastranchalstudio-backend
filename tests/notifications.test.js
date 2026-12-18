@@ -48,12 +48,15 @@ async function place(
   items = [{ slug: 'silk-saree', size: 'M', quantity: 2 }],
 ) {
   const q = await agent.post(`${URL}/checkout/quote`).send({ items });
-  const res = await agent.post(`${URL}/orders`).set('Idempotency-Key', newKey()).send({
-    items,
-    addressId,
-    paymentMethod,
-    expectedTotal: q.body.data.totals.total,
-  });
+  const res = await agent
+    .post(`${URL}/orders`)
+    .set('Idempotency-Key', newKey())
+    .send({
+      items,
+      addressId,
+      paymentMethod,
+      expectedTotal: q.body.data.totals.total + (paymentMethod === 'cod' ? q.body.data.cod.fee : 0),
+    });
   if (res.status !== 201) throw new Error(JSON.stringify(res.body));
   return res.body.data;
 }
@@ -108,7 +111,7 @@ describe('the bell in the admin', () => {
     expect(seen.items[0]).toMatchObject({
       type: 'order_placed',
       order: { number: order.number },
-      data: { customer: 'Priya Sharma', city: 'Indore', total: 6000, method: 'cod', items: 2 },
+      data: { customer: 'Priya Sharma', city: 'Indore', total: 6049, method: 'cod', items: 2 },
       read: false,
     });
     // No address, email or phone in the bell.

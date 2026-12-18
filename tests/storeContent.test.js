@@ -140,7 +140,9 @@ describe('store website content', () => {
     expect(res.status).toBe(200);
     const charges = res.body.data.policy.sections[0].body;
     expect(charges[0].table.rows[0][0]).toBe('₹1,499 and above');
-    expect(charges[1]).toBe('There is no extra charge for Cash on Delivery.');
+    expect(charges[1]).toBe(
+      'Cash on Delivery orders have a ₹49 COD charge. Pay online to skip it.',
+    );
 
     const faq = await request(app).get(`${API}/pages/faq`);
     expect(faq.body.data.faq[0].items[0]).toHaveProperty('q');

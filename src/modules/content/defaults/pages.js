@@ -141,7 +141,7 @@ export const DEFAULT_POLICIES = {
       {
         id: 'charges',
         title: 'Shipping charges',
-        text: 'Order value | Shipping\n{freeShippingMin} and above | Free\nBelow {freeShippingMin} | {shippingFee}\n\nThere is no extra charge for Cash on Delivery.',
+        text: 'Order value | Shipping\n{freeShippingMin} and above | Free\nBelow {freeShippingMin} | {shippingFee}\n\nCash on Delivery orders have a {codFee} COD charge. Pay online to skip it.',
       },
       {
         id: 'dispatch',

@@ -1,10 +1,12 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS } from '../src/config/settings.js';
 import { Customer } from '../src/modules/account/customer.model.js';
 import { Category } from '../src/modules/catalog/category.model.js';
 import { Product } from '../src/modules/catalog/product.model.js';
 import { Coupon } from '../src/modules/coupons/coupon.model.js';
 import { Order } from '../src/modules/orders/order.model.js';
+import { Settings } from '../src/modules/settings/settings.model.js';
 import { clearOutbox, outbox } from '../src/services/email/index.js';
 import { addMember, app, photo, signedIn } from './helpers/admin.js';
 
@@ -50,13 +52,16 @@ async function quote(agent, items, couponCode) {
 /** Quotes, then places a COD order for exactly that total. */
 async function order(agent, addressId, items, { couponCode, key = newKey(), method = 'cod' } = {}) {
   const priced = await quote(agent, items, couponCode);
-  return agent.post(`${URL}/orders`).set('Idempotency-Key', key).send({
-    items,
-    couponCode,
-    addressId,
-    paymentMethod: method,
-    expectedTotal: priced.totals.total,
-  });
+  return agent
+    .post(`${URL}/orders`)
+    .set('Idempotency-Key', key)
+    .send({
+      items,
+      couponCode,
+      addressId,
+      paymentMethod: method,
+      expectedTotal: priced.totals.total + (method === 'cod' ? priced.cod.fee : 0),
+    });
 }
 
 const stockOf = async (slug, size = 'M') =>
@@ -110,7 +115,7 @@ describe('checkout quote', () => {
       shipping: 0,
       total: 6000,
     });
-    expect(q.cod).toEqual({ available: true, reason: null });
+    expect(q.cod).toEqual({ available: true, reason: null, fee: 49 });
   });
 
   it('charges delivery under the free-delivery amount and uses 5% GST up to ₹2,500', async () => {
@@ -158,7 +163,11 @@ describe('checkout quote', () => {
   it('says why Cash on Delivery is not offered', async () => {
     const { agent } = await shopper({ confirmed: false });
     const q = await quote(agent, bag([['silk-saree']]));
-    expect(q.cod).toEqual({ available: false, reason: { code: 'COD_EMAIL_UNCONFIRMED' } });
+    expect(q.cod).toEqual({
+      available: false,
+      reason: { code: 'COD_EMAIL_UNCONFIRMED' },
+      fee: 49,
+    });
 
     const confirmed = await shopper({ email: 'big@mail.test' });
     await Product.updateOne({ slug: 'silk-saree' }, { 'sizes.0.stock': 10 });
@@ -189,7 +198,7 @@ describe('placing an order', () => {
     expect(o).toMatchObject({
       status: 'placed',
       payment: { method: 'cod', status: 'pending' },
-      totals: { subtotal: 6600, shipping: 0, total: 6600 },
+      totals: { subtotal: 6600, shipping: 0, codFee: 49, total: 6649 },
       address: { city: 'Indore', pincode: '452001' },
       canCancel: true,
     });
@@ -203,7 +212,7 @@ describe('placing an order', () => {
     await tick();
     expect(outbox).toHaveLength(2); // the sign-up confirmation, then the order
     expect(outbox[1].subject).toContain(o.number);
-    expect(outbox[1].text).toContain('₹6,600');
+    expect(outbox[1].text).toContain('₹6,649');
     expect(outbox[1].to).toBe('priya@mail.test');
   });
 
@@ -225,6 +234,32 @@ describe('placing an order', () => {
     expect(again.body.data.number).toBe(first.body.data.number);
     expect(await Order.countDocuments()).toBe(1);
     expect(await stockOf('silk-saree')).toBe(4);
+  });
+
+  it('adds the Cash on Delivery charge to COD orders only, as set in Settings', async () => {
+    const { agent, addressId } = await shopper();
+    const items = bag([['silk-saree']]);
+    const seen = await quote(agent, items);
+    expect(seen.totals.total).toBe(3000);
+    expect(seen.cod.fee).toBe(49);
+    // The online price is not enough for COD: the charge must be in the total.
+    const short = await agent
+      .post(`${URL}/orders`)
+      .set('Idempotency-Key', newKey())
+      .send({ items, addressId, paymentMethod: 'cod', expectedTotal: 3000 });
+    expect(codeOf(short)).toBe('PRICE_CHANGED');
+    expect(short.body.error.params).toEqual({ total: 3049 });
+
+    const placed = await order(agent, addressId, items);
+    expect(placed.body.data.totals).toMatchObject({ codFee: 49, total: 3049 });
+
+    // The owner sets it to 0: no charge any more.
+    await Settings.updateOne(
+      { _id: 'store' },
+      { $set: { 'sections.shipping': { ...DEFAULT_SETTINGS.shipping, codFee: 0 } } },
+      { upsert: true },
+    );
+    expect((await quote(agent, items)).cod.fee).toBe(0);
   });
 
   it('refuses a total the shopper did not see, with the fresh prices', async () => {
@@ -308,7 +343,7 @@ describe('coupons at checkout', () => {
     const { agent, addressId } = await shopper();
     const res = await order(agent, addressId, bag([['silk-saree']]), { couponCode: 'welcome10' });
     expect(res.status).toBe(201);
-    expect(res.body.data.totals).toMatchObject({ couponDiscount: 300, total: 2700 });
+    expect(res.body.data.totals).toMatchObject({ couponDiscount: 300, codFee: 49, total: 2749 });
     expect(res.body.data.coupon).toEqual({ code: 'WELCOME10', type: 'percent' });
   });
 
@@ -487,7 +522,7 @@ describe('orders in the admin figures', () => {
 
     const owner = await signedIn(await addMember());
     const coupons = await owner.get('/api/v1/admin/coupons');
-    expect(coupons.body.data.items[0]).toMatchObject({ code: 'SAVE', used: 1, sales: 5900 });
+    expect(coupons.body.data.items[0]).toMatchObject({ code: 'SAVE', used: 1, sales: 5949 });
 
     const product = await Product.findOne({ slug: 'silk-saree' });
     const products = await owner.get('/api/v1/admin/products');

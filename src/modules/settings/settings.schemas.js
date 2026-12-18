@@ -127,6 +127,7 @@ const shipping = z.object({
   freeShippingMin: between(0, 100_000),
   shippingFee: between(0, 1000),
   codEnabled: z.boolean(),
+  codFee: between(0, 500),
   codLimit: between(500, 100_000),
   dispatchHours: between(1, 168),
   deliveryDays: dayRange,
@@ -147,6 +148,22 @@ const topBar = z.object({
 
 const customers = z.object({ topSpend: between(1000, 10_00_000) });
 
+const pricing = z.object({
+  gatewayPercent: z
+    .union([z.number(), z.string().trim()], { error: 'NUMBER_REQUIRED' })
+    .transform((v) => (typeof v === 'number' ? v : v === '' ? NaN : Number(v)))
+    .pipe(
+      z
+        .number({ error: 'NUMBER_REQUIRED' })
+        .min(0, 'NUMBER_FROM')
+        .max(10, 'NUMBER_TOO_HIGH')
+        .transform((n) => Math.round(n * 100) / 100),
+    ),
+  shipCost: between(0, 1000),
+  packCost: between(0, 1000),
+  roundTo: z.enum(['99', '49', 'none'], { error: 'INVALID_VALUE' }),
+});
+
 export const SECTION_SCHEMAS = Object.freeze({
   store,
   legal,
@@ -154,6 +171,7 @@ export const SECTION_SCHEMAS = Object.freeze({
   returns,
   topBar,
   customers,
+  pricing,
 });
 
 export const sectionParams = z.object({ section: z.string().max(40) });

@@ -38,6 +38,7 @@ export const FILL_IN_KEYS = Object.freeze([
   'freeShippingMin',
   'shippingFee',
   'codLimit',
+  'codFee',
   'dispatchHours',
   'deliveryDays',
   'businessName',

@@ -248,6 +248,7 @@ async function adminOrder(req, order) {
     discount: o.totals.couponDiscount,
     coupon: o.coupon?.code ?? null,
     shipping: o.totals.shipping,
+    codFee: o.totals.codFee ?? 0,
     total: o.totals.total,
     paymentMethod: o.payment.method,
     paymentChannel: o.payment.channel,

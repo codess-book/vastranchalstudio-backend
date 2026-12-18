@@ -127,6 +127,7 @@ const FILL_INS = {
   freeShippingMin: (s) => rupees(s.shipping.freeShippingMin),
   shippingFee: (s) => rupees(s.shipping.shippingFee),
   codLimit: (s) => rupees(s.shipping.codLimit),
+  codFee: (s) => rupees(s.shipping.codFee),
   dispatchHours: (s) => String(s.shipping.dispatchHours),
   deliveryDays: (s) => s.shipping.deliveryDays,
   businessName: (s) => s.legal.businessName,
