@@ -239,4 +239,31 @@ describe('store catalogue', () => {
     const badPhone = await request(app).post(url).send({ size: 'S', phone: '12345' });
     expect(badPhone.status).toBe(422);
   });
+
+  it('gives search engines a sitemap and robots.txt, and link previews a share page', async () => {
+    const map = await request(app).get(`${API}/sitemap.xml`);
+    expect(map.status).toBe(200);
+    expect(map.headers['content-type']).toContain('application/xml');
+    expect(map.text).toContain('<loc>http://localhost:5173/products/red-silk-saree</loc>');
+    expect(map.text).toContain('<loc>http://localhost:5173/collections/sarees</loc>');
+    expect(map.text).toContain('<loc>http://localhost:5173/collections/new-arrivals</loc>');
+    expect(map.text).toContain('<loc>http://localhost:5173/pages/privacy</loc>');
+    expect(map.text).not.toContain('draft-saree');
+    expect(map.text).not.toContain('hidden-cat');
+
+    const robots = await request(app).get(`${API}/robots.txt`);
+    expect(robots.text).toContain('Disallow: /checkout');
+    expect(robots.text).toContain('Sitemap: http://localhost:5173/sitemap.xml');
+
+    const share = await request(app).get(`${API}/share/products/linen-dress`);
+    expect(share.status).toBe(200);
+    expect(share.text).toContain(
+      '<meta property="og:title" content="linen dress | Vastranchal Studio">',
+    );
+    expect(share.text).toContain('An easy linen dress with pockets');
+    expect(share.text).toContain('og:image');
+    expect(share.text).toContain('url=http://localhost:5173/products/linen-dress');
+    const gone = await request(app).get(`${API}/share/products/draft-saree`);
+    expect(gone.status).toBe(302);
+  });
 });

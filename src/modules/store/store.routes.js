@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { env } from '../../config/env.js';
 import { storeFormLimiter, trackLimiter } from '../../middlewares/rateLimiter.js';
 import { validate } from '../../middlewares/validate.js';
 import { sendCreated, sendSuccess } from '../../utils/response.js';
@@ -7,12 +8,31 @@ import { trackBody } from '../orders/orders.schemas.js';
 import * as catalog from './catalog.service.js';
 import * as content from './content.service.js';
 import * as schemas from './store.schemas.js';
+import * as seo from './seo.service.js';
 import * as info from './storeInfo.service.js';
 
 const bySlug = validate({ params: schemas.slugParams });
 
 /** /store: what the shop website reads. Public, no sign-in. */
 export const storeRouter = Router();
+
+// For search engines and link previews (the shop's host forwards /sitemap.xml,
+// /robots.txt and link-preview bots on /products/:slug here).
+storeRouter.get('/sitemap.xml', async (_req, res) => {
+  res
+    .type('application/xml')
+    .set('Cache-Control', 'public, max-age=3600')
+    .send(await seo.sitemap());
+});
+storeRouter.get('/robots.txt', (_req, res) => {
+  res.type('text/plain').set('Cache-Control', 'public, max-age=86400').send(seo.robots());
+});
+storeRouter.get('/share/products/:slug', bySlug, async (req, res) => {
+  const html = await seo.productShare(req.params.slug);
+  if (!html)
+    return res.redirect(302, `${env.clientUrl}/products/${encodeURIComponent(req.params.slug)}`);
+  res.type('html').set('Cache-Control', 'public, max-age=600').send(html);
+});
 
 storeRouter.get('/settings', async (_req, res) => {
   sendSuccess(res, { data: await info.storeSettings() });
