@@ -13,7 +13,7 @@ export function parseAddress(address) {
 }
 
 export function createBrevoProvider({ apiKey, fetchImpl = fetch }) {
-  return async function brevo({ from, to, subject, text, html }) {
+  return async function brevo({ from, to, subject, text, html, replyTo }) {
     const res = await fetchImpl(ENDPOINT, {
       method: 'POST',
       headers: {
@@ -27,6 +27,7 @@ export function createBrevoProvider({ apiKey, fetchImpl = fetch }) {
         subject,
         textContent: text,
         ...(html && { htmlContent: html }),
+        ...(replyTo && { replyTo: { email: replyTo } }),
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

@@ -32,14 +32,15 @@ const providers = {
 };
 
 /**
- * sendEmail({ to, subject, text, html? }). `text` is required: some people
- * read plain-text mail, and it is what development prints.
+ * sendEmail({ to, subject, text, html?, replyTo? }). `text` is required: some
+ * people read plain-text mail, and it is what development prints. replyTo:
+ * where "Reply" goes (the shopper, on the team's copy of their message).
  * Resolves to { id } from the provider; rejects if the provider fails, so
  * the caller decides whether that should fail the request.
  */
-export async function sendEmail({ to, subject, text, html }) {
+export async function sendEmail({ to, subject, text, html, replyTo }) {
   if (!to || !subject || !text) throw new Error('sendEmail needs to, subject and text');
-  const message = { from: env.email.from, to, subject, text, html };
+  const message = { from: env.email.from, to, subject, text, html, ...(replyTo && { replyTo }) };
   const result = await providers[env.email.provider](message);
   logger.debug({ email: { to, subject, id: result.id } }, 'Email sent');
   return result;

@@ -74,6 +74,7 @@ export async function listNotifications(req) {
       returnRequest: n.returnRequest?.number
         ? { number: n.returnRequest.number, item: n.returnRequest.item }
         : null,
+      message: n.message?.number ? { number: n.message.number, topic: n.message.topic } : null,
       product: n.product?.id
         ? {
             id: String(n.product.id),
