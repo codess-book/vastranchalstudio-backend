@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { COD_OFF_REASONS, CUSTOMER_NOTE_MAX } from '../../config/customers.js';
 import { INDIAN_STATES } from '../../config/settings.js';
 
 const { Schema } = mongoose;
@@ -83,6 +84,33 @@ const customerSchema = new Schema(
     // same moment by one shopper run one after the other ("first order
     // only" and "once per shopper" coupons can't both pass).
     lastOrderAt: { type: Date },
+    // The team turned Cash on Delivery off for this person (refused parcels,
+    // fake details). Checkout then offers online payment only.
+    codOff: {
+      type: new Schema(
+        {
+          reason: { type: String, enum: COD_OFF_REASONS, required: true },
+          by: { id: Schema.Types.ObjectId, name: String, role: String },
+          at: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+    // For the team only, never shown to the shopper.
+    notes: {
+      type: [
+        new Schema(
+          {
+            text: { type: String, required: true, maxlength: CUSTOMER_NOTE_MAX },
+            at: { type: Date, required: true },
+            by: { id: Schema.Types.ObjectId, name: String, role: String },
+          },
+          { _id: true },
+        ),
+      ],
+      default: [],
+    },
   },
   { timestamps: true },
 );
@@ -96,5 +124,6 @@ customerSchema.index(
 customerSchema.index({ 'passwordReset.tokenHash': 1 }, { sparse: true });
 customerSchema.index({ 'emailVerify.tokenHash': 1 }, { sparse: true });
 customerSchema.index({ 'wishlist.product': 1 });
+customerSchema.index({ createdAt: -1 });
 
 export const Customer = mongoose.model('Customer', customerSchema);

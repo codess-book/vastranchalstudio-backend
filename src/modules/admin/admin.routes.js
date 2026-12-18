@@ -15,6 +15,7 @@ import { couponRouter } from '../coupons/coupon.routes.js';
 import { notificationRouter } from '../notifications/notification.routes.js';
 import { adminOrdersRouter, dashboardRouter } from '../orders/adminOrders.routes.js';
 import { adminReturnsRouter } from '../returns/returns.routes.js';
+import { adminCustomersRouter } from '../customers/customers.routes.js';
 import { settingsRouter } from '../settings/settings.routes.js';
 import * as schemas from './admin.schemas.js';
 import * as auth from './adminAuth.service.js';
@@ -168,5 +169,6 @@ adminRouter.use('/coupons', couponRouter);
 
 adminRouter.use('/orders', adminOrdersRouter);
 adminRouter.use('/returns', adminReturnsRouter);
+adminRouter.use('/customers', adminCustomersRouter);
 adminRouter.use('/dashboard', dashboardRouter);
 adminRouter.use('/notifications', notificationRouter);

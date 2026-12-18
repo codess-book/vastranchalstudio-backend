@@ -12,6 +12,7 @@ import { AppError } from '../../utils/AppError.js';
 import { paginate } from '../../utils/pagination.js';
 import { withTransaction } from '../../utils/transaction.js';
 import { recordActivity } from '../activity/activity.service.js';
+import { Customer } from '../account/customer.model.js';
 import { AdminUser } from '../admin/adminUser.model.js';
 import { getSettings } from '../settings/settings.service.js';
 import { refundInBackground } from '../payments/payment.service.js';
@@ -202,9 +203,10 @@ function actorView(by, team) {
 
 async function customerStats(req, order) {
   const mine = { customer: order.customer, status: T({ $in: COUNTED_STATUSES }) };
-  const [count, returnCount, spent] = await Promise.all([
+  const [count, returnCount, person, spent] = await Promise.all([
     Order.countDocuments(mine),
     countCustomerReturns(order.customer),
+    Customer.findById(order.customer, 'codOff').lean(),
     can(req.admin, PERMISSIONS.REPORTS)
       ? Order.aggregate([
           { $match: { customer: order.customer, status: { $in: COUNTED_STATUSES } } },
@@ -216,8 +218,8 @@ async function customerStats(req, order) {
     orders: count,
     returns: returnCount,
     ...(spent !== null && { spent }),
-    // TODO(customers): the team's "no COD for this customer" switch (step O5).
-    codOff: null,
+    // The team turned Cash on Delivery off for this person (Customers page).
+    codOff: person?.codOff ? { reason: person.codOff.reason, at: person.codOff.at } : null,
   };
 }
 

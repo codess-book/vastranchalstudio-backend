@@ -158,6 +158,7 @@ function codRule(customer, total, shipping) {
       reason: { code: 'COD_LIMIT', params: { limit: shipping.codLimit } },
     };
   }
+  if (customer.codOff) return { available: false, reason: { code: 'COD_OFF_CUSTOMER' } };
   if (COD_NEEDS_CONFIRMED_EMAIL && !customer.emailVerifiedAt) {
     return { available: false, reason: { code: 'COD_EMAIL_UNCONFIRMED' } };
   }
