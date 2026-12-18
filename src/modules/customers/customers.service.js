@@ -154,7 +154,10 @@ async function rows(req, { tab = '', q = '', sort = 'recent' }) {
   const now = Date.now();
 
   const [customers, stats, settings] = await Promise.all([
-    Customer.find({}, 'name email phone addresses createdAt codOff').lean(),
+    Customer.find(
+      { status: mongoose.trusted({ $ne: 'deleted' }) },
+      'name email phone addresses createdAt codOff',
+    ).lean(),
     figures(),
     getSettings(),
   ]);

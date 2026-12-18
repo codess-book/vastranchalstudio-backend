@@ -4,7 +4,9 @@ import { INDIAN_STATES } from '../../config/settings.js';
 
 const { Schema } = mongoose;
 
-export const CUSTOMER_STATUSES = Object.freeze(['active', 'blocked']);
+// deleted: the shopper erased their account (accountDeletion.js); kept only so
+// their past orders still point at something.
+export const CUSTOMER_STATUSES = Object.freeze(['active', 'blocked', 'deleted']);
 export const GENDERS = Object.freeze(['female', 'male', 'other']);
 export const ADDRESS_TYPES = Object.freeze(['home', 'work', 'other']);
 export const MAX_ADDRESSES = 10;
@@ -84,6 +86,7 @@ const customerSchema = new Schema(
     // same moment by one shopper run one after the other ("first order
     // only" and "once per shopper" coupons can't both pass).
     lastOrderAt: { type: Date },
+    deletedAt: { type: Date },
     // The team turned Cash on Delivery off for this person (refused parcels,
     // fake details). Checkout then offers online payment only.
     codOff: {

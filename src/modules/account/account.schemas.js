@@ -94,6 +94,11 @@ export const profileBody = z
   .refine((body) => Object.keys(body).length > 0, 'NOTHING_TO_CHANGE');
 
 /** current is needed when the account already has a password. */
+export const deleteAccountBody = z.object({
+  password: typedPassword.optional(),
+  confirm: z.string().trim().max(20).optional(),
+});
+
 export const changePasswordBody = z.object({
   current: typedPassword.optional(),
   password: newPassword,

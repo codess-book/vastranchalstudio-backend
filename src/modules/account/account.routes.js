@@ -4,6 +4,7 @@ import { loadCustomer, requireCustomer } from '../../middlewares/requireCustomer
 import { shopOrigin } from '../../middlewares/shopOrigin.js';
 import { validate } from '../../middlewares/validate.js';
 import { shopperOrdersRouter } from '../orders/orders.routes.js';
+import { deleteAccount } from './accountDeletion.js';
 import { shopperReturnsRouter } from '../returns/returns.routes.js';
 import { sendCreated, sendSuccess } from '../../utils/response.js';
 import * as schemas from './account.schemas.js';
@@ -132,6 +133,17 @@ accountRouter.post(
   validate({ body: schemas.changePasswordBody }),
   async (req, res) => {
     sendSuccess(res, { data: signedIn(await account.changePassword(req, req.body)) });
+  },
+);
+
+accountRouter.post(
+  '/me/delete',
+  authLimiter,
+  validate({ body: schemas.deleteAccountBody }),
+  async (req, res) => {
+    const result = await deleteAccount(req, req.body);
+    clearSessionCookie(res);
+    sendSuccess(res, { data: result });
   },
 );
 
