@@ -4,9 +4,8 @@ const { Schema } = mongoose;
 
 /**
  * A shopper's review of a product. New reviews wait as 'pending' until the
- * team approves them; only approved ones show on the shop.
- * TODO(reviews): admin screen to approve or reject, and count approved
- * reviews into the product's rating.
+ * team approves them in the admin (Reviews); only approved ones show on the
+ * shop and count in the product's stars (reviews.service.js refreshRating).
  */
 const reviewSchema = new Schema(
   {
@@ -22,5 +21,6 @@ const reviewSchema = new Schema(
 );
 
 reviewSchema.index({ product: 1, status: 1, createdAt: -1 });
+reviewSchema.index({ status: 1, createdAt: 1 });
 
 export const Review = mongoose.model('Review', reviewSchema);

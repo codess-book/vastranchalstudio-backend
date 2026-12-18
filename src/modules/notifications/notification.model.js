@@ -22,6 +22,7 @@ export const NOTIFICATION_TYPES = Object.freeze([
   'return_requested', // a shopper asked to return a piece: review it
   'return_refund_failed', // Razorpay refused a return's refund several times
   'contact_message', // a message from the Contact page
+  'review_pending', // a shopper wrote a review: approve or reject it
 ]);
 
 export const KEEP_DAYS = 60;

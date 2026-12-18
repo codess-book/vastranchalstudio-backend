@@ -2,9 +2,8 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Category } from '../src/modules/catalog/category.model.js';
 import { Product } from '../src/modules/catalog/product.model.js';
-import { Review } from '../src/modules/catalog/review.model.js';
 import { StockAlert } from '../src/modules/catalog/stockAlert.model.js';
-import { app, photo } from './helpers/admin.js';
+import { addMember, app, photo, signedIn } from './helpers/admin.js';
 
 const API = '/api/v1/store';
 const DAY = 86_400_000;
@@ -190,10 +189,39 @@ describe('store catalogue', () => {
     let list = await request(app).get(url);
     expect(list.body.data.summary.count).toBe(0);
 
-    await Review.updateMany({}, { status: 'approved' });
+    // The team approves it in the admin: it shows, and counts in the stars.
+    const owner = await signedIn(await addMember());
+    const queue = (await owner.get('/api/v1/admin/reviews')).body.data;
+    expect(queue.counts).toMatchObject({ pending: 1, approved: 0 });
+    expect(queue.items[0]).toMatchObject({
+      name: 'Asha',
+      rating: 5,
+      product: { name: expect.any(String), slug: 'red-silk-saree' },
+    });
+    const bell = (await owner.get('/api/v1/admin/notifications')).body.data;
+    expect(bell.items[0].type).toBe('review_pending');
+    const approved = await owner
+      .put(`/api/v1/admin/reviews/${queue.items[0].id}`)
+      .send({ status: 'approved' });
+    expect(approved.body.data.status).toBe('approved');
     list = await request(app).get(url);
     expect(list.body.data.summary).toMatchObject({ average: 5, count: 1 });
     expect(list.body.data.reviews[0]).toMatchObject({ name: 'Asha', rating: 5 });
+    const card = (
+      await request(app).get(`${API}/collections/all/products`)
+    ).body.data.products.find((c) => c.slug === 'red-silk-saree');
+    expect(card).toMatchObject({ rating: 5, reviewCount: 1 });
+
+    // Rejected later: gone from the page and the stars.
+    await owner.put(`/api/v1/admin/reviews/${queue.items[0].id}`).send({ status: 'rejected' });
+    expect((await request(app).get(url)).body.data.summary.count).toBe(0);
+    expect((await Product.findOne({ slug: 'red-silk-saree' }).lean()).rating).toEqual({
+      average: 0,
+      count: 0,
+    });
+    // Staff do not manage products.
+    const staff = await signedIn(await addMember({ email: 's@shop.test', role: 'staff' }));
+    expect((await staff.get('/api/v1/admin/reviews')).status).toBe(403);
 
     const short = await request(app).post(url).send({ rating: 4, body: 'ok', name: 'A' });
     expect(short.status).toBe(422);

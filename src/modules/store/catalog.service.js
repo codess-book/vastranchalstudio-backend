@@ -14,6 +14,7 @@ import { AppError } from '../../utils/AppError.js';
 import { Category } from '../catalog/category.model.js';
 import { Product } from '../catalog/product.model.js';
 import { Review } from '../catalog/review.model.js';
+import { tellTeam } from '../catalog/reviews.service.js';
 import { StockAlert } from '../catalog/stockAlert.model.js';
 import { getSettings } from '../settings/settings.service.js';
 
@@ -89,9 +90,8 @@ export function toCard(p, now = Date.now()) {
     soldOut: available.length === 0,
     badge: p.badge || null,
     bestseller: p.bestseller,
-    // TODO(reviews): averages of approved reviews.
-    rating: 0,
-    reviewCount: 0,
+    rating: p.rating?.average ?? 0,
+    reviewCount: p.rating?.count ?? 0,
     createdAt: p.createdAt,
     isNew: isNew(p, now),
   };
@@ -128,8 +128,11 @@ const SORTERS = {
   'price-asc': (a, b) => a.price - b.price,
   'price-desc': (a, b) => b.price - a.price,
   discount: (a, b) => discountOf(b) - discountOf(a),
-  // TODO(reviews): sort by rating once reviews are approved.
-  rating: (a, b) => SORTERS.recommended(a, b),
+  // Best rated first; among equals the one with more reviews, then the usual order.
+  rating: (a, b) =>
+    (b.rating?.average ?? 0) - (a.rating?.average ?? 0) ||
+    (b.rating?.count ?? 0) - (a.rating?.count ?? 0) ||
+    SORTERS.recommended(a, b),
 };
 
 function matches(p, filters) {
@@ -377,7 +380,8 @@ export async function productReviews(slug, { page: current, limit, sort }) {
 /** POST /store/products/:slug/reviews: held until the team approves it. */
 export async function submitReview(slug, body) {
   const p = await liveProduct(slug);
-  await Review.create({ ...body, product: p._id });
+  const review = await Review.create({ ...body, product: p._id });
+  tellTeam(review, p);
   return { status: 'pending' };
 }
 

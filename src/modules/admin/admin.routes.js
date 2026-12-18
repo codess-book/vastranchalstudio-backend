@@ -17,6 +17,7 @@ import { adminOrdersRouter, dashboardRouter } from '../orders/adminOrders.routes
 import { adminReturnsRouter } from '../returns/returns.routes.js';
 import { adminCustomersRouter } from '../customers/customers.routes.js';
 import { adminMessagesRouter } from '../support/support.routes.js';
+import { adminReviewsRouter } from '../catalog/reviews.routes.js';
 import { settingsRouter } from '../settings/settings.routes.js';
 import * as schemas from './admin.schemas.js';
 import * as auth from './adminAuth.service.js';
@@ -155,6 +156,7 @@ adminRouter.use('/team', teamRouter);
 adminRouter.use('/categories', categoryRouter);
 adminRouter.use('/media', mediaRouter);
 adminRouter.use('/products', productRouter);
+adminRouter.use('/reviews', adminReviewsRouter);
 adminRouter.use(stockRouter);
 
 // ── Website content ─────────────────────────────────────────────────────────

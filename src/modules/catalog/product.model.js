@@ -32,6 +32,11 @@ const productSchema = new Schema(
     colors: { type: [{ type: String, enum: COLORS }], default: [] },
     badge: { type: String, enum: BADGES, default: '' },
     bestseller: { type: Boolean, default: false },
+    // From approved reviews (reviews.service.js refreshRating), for cards and sorting.
+    rating: {
+      average: { type: Number, default: 0 },
+      count: { type: Number, default: 0 },
+    },
     description: { type: String, default: '', maxlength: 2000 },
     specs: {
       type: [new Schema({ label: String, value: String }, { _id: false })],
