@@ -45,7 +45,7 @@ export const DEFAULT_FAQ = [
       {
         id: 'q11',
         q: 'How do I track my order?',
-        a: 'Go to My Account → My Orders and open the order to see every step. You will also get the courier tracking number by SMS and WhatsApp once it ships.',
+        a: 'Go to My Account → My Orders and open the order to see every step. You will also get the courier tracking number by email once it ships.',
       },
       {
         id: 'q12',
@@ -71,7 +71,7 @@ export const DEFAULT_FAQ = [
       {
         id: 'q23',
         q: 'Do you offer Cash on Delivery?',
-        a: 'Yes, on orders up to {codLimit} at most pincodes, with no extra charge.',
+        a: 'Yes, on orders up to {codLimit} at most pincodes. Cash on Delivery has a {codFee} COD charge; paying online has none.',
       },
     ],
   },
@@ -82,12 +82,12 @@ export const DEFAULT_FAQ = [
       {
         id: 'q31',
         q: 'What is your return policy?',
-        a: 'You can return or exchange most items within {returnDays} days of delivery, unused and with tags. We arrange a free pickup.',
+        a: 'You can return most items within {returnDays} days of delivery, unused and with tags, from My Account → My Orders. We arrange a free pickup.',
       },
       {
         id: 'q32',
         q: 'When will I get my refund?',
-        a: 'Within {refundDays} working days after the returned item passes our quality check, to your original payment method (or bank/UPI for COD orders).',
+        a: 'Within {refundDays} working days after the returned item passes our quality check, to your original payment method (or to the UPI ID you give us, for Cash on Delivery orders).',
       },
     ],
   },
@@ -124,7 +124,7 @@ export const DEFAULT_FAQ = [
       {
         id: 'q52',
         q: 'Do I need an account to order?',
-        a: 'You log in with your mobile number and a one-time password. It takes a few seconds and lets you track orders and returns.',
+        a: 'Yes: sign up with your email and a password, or continue with Google. It takes a few seconds and lets you track your orders and returns.',
       },
     ],
   },
@@ -136,7 +136,7 @@ export const DEFAULT_POLICIES = {
     emphasis: 'policy',
     intro:
       'How and when your order reaches you. We ship across India with trusted courier partners.',
-    updated: '2026-12-09',
+    updated: '2026-12-18',
     sections: [
       {
         id: 'charges',
@@ -151,12 +151,12 @@ export const DEFAULT_POLICIES = {
       {
         id: 'tracking',
         title: 'Tracking your order',
-        text: 'Once your order ships you will get the courier name and tracking number by SMS and WhatsApp (and email, if you shared one).\n\nYou can also follow every step in My Account → My Orders.',
+        text: 'Once your order ships you will get the courier name and tracking number by email.\n\nYou can also follow every step in My Account → My Orders.',
       },
       {
         id: 'cod',
         title: 'Cash on Delivery',
-        text: 'Cash on Delivery is available on orders up to {codLimit} at most pincodes. You can pay the delivery partner in cash or by UPI.\n\nPlease keep the exact amount ready. Repeatedly refused COD orders may lead to COD being turned off for that account.',
+        text: 'Cash on Delivery is available on orders up to {codLimit} at most pincodes, for accounts with a confirmed email. You can pay the delivery partner in cash or by UPI. A {codFee} COD charge is added to Cash on Delivery orders; online payments have no extra charge.\n\nPlease keep the exact amount ready. Repeatedly refused COD orders may lead to COD being turned off for that account.',
       },
       {
         id: 'issues',
@@ -172,15 +172,14 @@ export const DEFAULT_POLICIES = {
   },
   returns: {
     title: 'Returns',
-    emphasis: '& exchange',
-    intro:
-      'Not the right fit? You can return or exchange most items within {returnDays} days of delivery.',
-    updated: '2026-12-09',
+    emphasis: '& refunds',
+    intro: 'Not the right fit? You can return most items within {returnDays} days of delivery.',
+    updated: '2026-12-18',
     sections: [
       {
         id: 'window',
-        title: '{returnDays}-day returns and exchanges',
-        text: 'You can request a return or a size exchange within {returnDays} days of delivery, from My Account → My Orders, or by messaging us on WhatsApp with your order number.\n\nWe arrange a free pickup from your delivery address at most pincodes. Where pickup is not available, we will ask you to self-ship and reimburse the courier cost.',
+        title: '{returnDays}-day returns',
+        text: 'You can ask for a return within {returnDays} days of delivery, from My Account → My Orders → Request return. Choose the pieces and tell us why; for a damaged or wrong item, add a photo of the issue and the label.\n\nWe review every request within a day and arrange a free pickup from your delivery address at most pincodes. Where pickup is not available, we will ask you to self-ship and reimburse the courier cost. You can withdraw a request until the pickup is booked.',
       },
       {
         id: 'conditions',
@@ -194,13 +193,13 @@ export const DEFAULT_POLICIES = {
       },
       {
         id: 'exchange',
-        title: 'Exchanges',
-        text: 'Exchanges are for a different size of the same product, subject to stock. If the size you need is sold out, we will refund you instead.\n\nThe replacement ships as soon as the original passes the quality check.',
+        title: 'Need a different size?',
+        text: 'We do not offer size exchanges yet. Return the piece for a refund and place a new order for the size you need: the new order ships right away, without waiting for the return.',
       },
       {
         id: 'refunds',
         title: 'Refunds',
-        text: 'Once the returned item passes the quality check, we refund you within {refundDays} working days:\n\n- Prepaid orders (UPI, card, net banking, wallet): to the original payment method.\n- Cash on Delivery orders: to your bank account or UPI ID, which we will ask for.\n\nShipping charges paid on the original order are not refunded, unless the item was damaged, defective or not what you ordered.',
+        text: "Once the returned item passes the quality check, we start the refund the same day:\n\n- Prepaid orders (UPI, card, net banking, wallet): back to the original payment method through Razorpay. Banks usually take {refundDays} working days to show it.\n- Cash on Delivery orders: to the UPI ID you give us with the return request, with the UPI reference number in your email.\n\nYou get back what you paid for the piece. If the order used a coupon, the piece's share of the discount is not refunded. Shipping and the COD charge are not refunded, unless the item was damaged, defective or not what you ordered.",
       },
       {
         id: 'damaged',
@@ -213,12 +212,12 @@ export const DEFAULT_POLICIES = {
     title: 'Cancellation',
     emphasis: '& refunds',
     intro: 'Changed your mind? You can cancel an order until it ships.',
-    updated: '2026-12-09',
+    updated: '2026-12-18',
     sections: [
       {
         id: 'by-you',
         title: 'Cancelling your order',
-        text: 'You can cancel any order before it is shipped, from My Account → My Orders → Cancel order, or by messaging us on WhatsApp.\n\nOnce an order has shipped it can no longer be cancelled, but you can refuse the delivery or request a return after it arrives (see our Returns & Exchange policy).',
+        text: 'You can cancel any order before it is shipped, from My Account → My Orders → Cancel order, or by messaging us on WhatsApp.\n\nOnce an order has shipped it can no longer be cancelled, but you can request a return after it arrives (see our Returns & Refunds policy).',
       },
       {
         id: 'by-us',
@@ -237,22 +236,22 @@ export const DEFAULT_POLICIES = {
     emphasis: 'policy',
     intro:
       'How {businessName} collects, uses and protects your personal data, in line with the Digital Personal Data Protection Act, 2023 and the IT Act, 2000.',
-    updated: '2026-12-09',
+    updated: '2026-12-18',
     sections: [
       {
         id: 'collect',
         title: 'What we collect',
-        text: '- Account details: your name, mobile number, email address, and optionally your gender and birthday.\n- Order details: delivery addresses, items bought and order history.\n- Payment details: handled entirely by our payment partner Razorpay. We never see or store your full card number, CVV or UPI PIN.\n- Usage data: pages visited, device and browser type, collected through cookies to keep you logged in and to improve the store.',
+        text: '- Account details: your name, email address, mobile number, and optionally your gender and birthday. If you continue with Google, we receive your name, email and Google account id from Google.\n- Order details: delivery addresses, items bought, order history, and for returns the reason, photos and UPI ID you give us.\n- Payment details: handled entirely by our payment partner Razorpay. We never see or store your full card number, CVV or UPI PIN.\n- Usage data: pages visited, device and browser type, collected through cookies to keep you logged in and to improve the store.',
       },
       {
         id: 'use',
         title: 'How we use it',
-        text: '- to process, ship and deliver your orders, and handle returns and refunds;\n- to send order updates by SMS, WhatsApp and email;\n- to verify your identity when you log in (one-time passwords);\n- to send offers and new arrivals, only if you opt in. You can opt out at any time;\n- to prevent fraud and meet legal and tax obligations.',
+        text: '- to process, ship and deliver your orders, and handle returns and refunds;\n- to send order, return and refund updates by email;\n- to keep your account secure (sign-in, password reset and email confirmation links);\n- to send offers and new arrivals, only if you opt in. You can opt out at any time;\n- to prevent fraud and meet legal and tax obligations.',
       },
       {
         id: 'share',
         title: 'Who we share it with',
-        text: 'We never sell your personal data. We share only what is needed with:\n\n- courier partners (name, phone and address) to deliver your order;\n- Razorpay, to process payments;\n- SMS, WhatsApp and email providers, to send you messages;\n- government authorities, when required by law.',
+        text: 'We never sell your personal data. We share only what is needed with:\n\n- courier partners (name, phone and address) to deliver your order and pick up returns;\n- Razorpay, to process payments and refunds;\n- our email provider (Brevo), to send you order and account emails;\n- Cloudinary, which stores the photos you upload with a return;\n- Google, only if you choose to sign in with Google;\n- government authorities, when required by law.',
       },
       {
         id: 'security',
@@ -262,7 +261,7 @@ export const DEFAULT_POLICIES = {
       {
         id: 'rights',
         title: 'Your rights',
-        text: 'You can view and update your details in My Account at any time. You can also ask us to correct your data, withdraw consent for marketing, or delete your account and personal data, subject to records we must keep by law (such as tax invoices).',
+        text: 'You can view and update your details in My Account at any time. You can also ask us to correct your data, withdraw consent for marketing, or delete your account and personal data, subject to records we must keep by law (such as tax invoices). Write to our grievance officer (see the Contact page); we reply within 30 days.',
       },
       {
         id: 'retention',
@@ -280,12 +279,12 @@ export const DEFAULT_POLICIES = {
     title: 'Terms',
     emphasis: '& conditions',
     intro: 'The terms that apply when you use this website and buy from {businessName}.',
-    updated: '2026-12-09',
+    updated: '2026-12-18',
     sections: [
       {
         id: 'about',
         title: 'About these terms',
-        text: 'By using this website or placing an order, you agree to these terms, together with our Shipping, Returns & Exchange, Cancellation & Refunds and Privacy policies. We may update these terms from time to time; the version on this page applies to your order.',
+        text: 'By using this website or placing an order, you agree to these terms, together with our Shipping, Returns & Refunds, Cancellation and Privacy policies. We may update these terms from time to time; the version on this page applies to your order.',
       },
       {
         id: 'account',
@@ -300,7 +299,7 @@ export const DEFAULT_POLICIES = {
       {
         id: 'orders',
         title: 'Orders and payment',
-        text: 'Your order is confirmed when you receive an order confirmation. We may decline or cancel an order in case of a pricing error, stock issue, unserviceable address or suspected fraud, and will refund any amount paid in full.\n\nOnline payments are processed securely by Razorpay. Cash on Delivery is subject to the limits in our Shipping policy.',
+        text: 'Your order is confirmed when you receive an order confirmation. We may decline or cancel an order in case of a pricing error, stock issue, unserviceable address or suspected fraud, and will refund any amount paid in full.\n\nOnline payments are processed securely by Razorpay. Cash on Delivery is subject to the limits and the COD charge in our Shipping policy, and may be turned off for an account after repeatedly refused parcels.',
       },
       {
         id: 'coupons',
