@@ -445,6 +445,48 @@ describe('the team handling a return', () => {
     razorpay.refundFails = false;
     await sweepPayments();
     expect(razorpay.refunds).toHaveLength(0);
+
+    // The team sends it by UPI and records the number: never sent again.
+    expect(
+      codeOf(await owner.post(`${ADMIN}/${made.number}/refunded-outside`).send({ reference: 'x' })),
+    ).toBe('UTR_FORMAT');
+    const outside = await owner
+      .post(`${ADMIN}/${made.number}/refunded-outside`)
+      .send({ reference: '412345678901' });
+    expect(outside.status).toBe(200);
+    expect(outside.body.data.refund).toMatchObject({
+      status: 'processed',
+      reference: '412345678901',
+      outside: true,
+    });
+    expect(
+      codeOf(
+        await owner
+          .post(`${ADMIN}/${made.number}/refunded-outside`)
+          .send({ reference: '412345678901' }),
+      ),
+    ).toBe('REFUND_NOT_FAILED');
+    await sweepPayments();
+    expect(razorpay.refunds).toHaveLength(0);
+  });
+
+  it('cannot mark a refund Razorpay is still handling as sent another way', async () => {
+    const { agent, addressId } = await shopper();
+    const order = await paidOnline(agent, addressId);
+    const made = (
+      await ask(agent, order, {
+        items: [{ lineId: lineOf(order, 'cotton-kurta').id, quantity: 1, reason: 'quality' }],
+      })
+    ).body.data.returns[0];
+    const owner = await signedIn(await addMember());
+    await owner.post(`${ADMIN}/${made.number}/approve`);
+    await owner.post(`${ADMIN}/${made.number}/picked-up`);
+    razorpay.refundStatus = 'pending';
+    await owner.post(`${ADMIN}/${made.number}/complete`).send({});
+    const res = await owner
+      .post(`${ADMIN}/${made.number}/refunded-outside`)
+      .send({ reference: '412345678901' });
+    expect(codeOf(res)).toBe('REFUND_NOT_FAILED');
   });
 
   it('can reject at review or after the check, with the reason told to the shopper', async () => {

@@ -137,6 +137,9 @@ const orderSchema = new Schema(
         attempts: { type: Number, default: 0 },
         startedAt: { type: Date, default: null },
         doneAt: { type: Date, default: null },
+        // Sent by the team outside Razorpay (UPI / bank) after Razorpay kept
+        // refusing: its transaction number. The sweep never tries again then.
+        reference: { type: String, default: null },
       },
     },
     status: { type: String, enum: ORDER_STATUSES, required: true },

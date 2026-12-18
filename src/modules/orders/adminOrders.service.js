@@ -254,7 +254,16 @@ async function adminOrder(req, order) {
     paymentChannel: o.payment.channel,
     paymentStatus: o.payment.status,
     paymentRef: o.payment.gatewayPaymentId,
-    refundRef: o.payment.refund?.id ?? null,
+    refundRef: o.payment.refund?.reference ?? o.payment.refund?.id ?? null,
+    // An online refund still owed: whether Razorpay refused it (failed) and how often.
+    refund:
+      o.payment.method === 'online' && o.payment.refund?.status
+        ? {
+            status: o.payment.refund.status,
+            attempts: o.payment.refund.attempts,
+            outside: Boolean(o.payment.refund.reference),
+          }
+        : null,
     paidAt: o.payment.paidAt,
     courier: o.courier?.trackingId ? o.courier : null,
     deliveredAt: o.deliveredAt,
@@ -449,6 +458,59 @@ export async function cancelOrder(req, id, { reason, note, restock }) {
   tellShopper(order, 'cancelled');
   // Paid online: the money goes back by itself (retried by the payment sweep).
   refundInBackground(order);
+  return adminOrder(req, order);
+}
+
+/**
+ * POST /admin/orders/:id/refunded-outside { reference }: Razorpay kept
+ * refusing the refund of a cancelled online order, so the team sent the
+ * money another way (UPI / bank) and records its transaction number. Only
+ * for a refund that failed and is not being tried right now; afterwards the
+ * payment sweep leaves it alone, so the money can never go twice.
+ */
+export async function refundedOutside(req, id, { reference }) {
+  const STALE = new Date(Date.now() - 10 * 60_000);
+  const order = await withTransaction(async (session) => {
+    const updated = await Order.findOneAndUpdate(
+      {
+        _id: id,
+        'payment.method': 'online',
+        'payment.status': 'refund_due',
+        'payment.refund.id': null,
+        'payment.refund.status': 'failed',
+        $or: [
+          { 'payment.refund.startedAt': null },
+          { 'payment.refund.startedAt': T({ $lt: STALE }) },
+        ],
+      },
+      {
+        $set: {
+          'payment.status': 'refunded',
+          'payment.refund.status': 'processed',
+          'payment.refund.reference': reference,
+          'payment.refund.doneAt': new Date(),
+        },
+      },
+      { new: true, session },
+    );
+    if (!updated) {
+      await findVisible(id, session);
+      throw AppError.conflict(
+        'REFUND_NOT_FAILED',
+        'Only a refund Razorpay refused can be marked as sent another way',
+      );
+    }
+    await recordActivity(
+      req,
+      {
+        action: 'order.refunded_outside',
+        target: { kind: 'order', id: updated._id },
+        data: { reference, amount: updated.totals.total },
+      },
+      { session },
+    );
+    return updated;
+  });
   return adminOrder(req, order);
 }
 

@@ -46,6 +46,15 @@ adminOrdersRouter.post(
 );
 
 adminOrdersRouter.post(
+  '/:id/refunded-outside',
+  byId,
+  validate({ body: schemas.outsideRefundBody }),
+  async (req, res) => {
+    sendSuccess(res, { data: await orders.refundedOutside(req, req.params.id, req.body) });
+  },
+);
+
+adminOrdersRouter.post(
   '/:id/notes',
   byId,
   validate({ body: schemas.noteBody }),

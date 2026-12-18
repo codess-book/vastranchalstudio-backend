@@ -49,6 +49,18 @@ export const pincode = z
   .trim()
   .regex(/^[1-9]\d{5}$/, 'PINCODE_FORMAT');
 
+/**
+ * A UPI / bank transaction number (UTR): for money the team sent by hand.
+ * 6–40 letters, digits or dashes, upper-cased.
+ */
+export const utr = z
+  .string({ error: 'UTR_REQUIRED' })
+  .trim()
+  .min(1, 'UTR_REQUIRED')
+  .max(40, 'UTR_FORMAT')
+  .regex(/^[A-Za-z0-9-]{6,40}$/, 'UTR_FORMAT')
+  .transform((v) => v.toUpperCase());
+
 /** ?page=&pageSize= on list endpoints. */
 export const PAGE_SIZE = 25;
 export const MAX_PAGE_SIZE = 100;

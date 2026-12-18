@@ -9,7 +9,7 @@ import {
   RETURN_STATUSES,
   UPI_PATTERN,
 } from '../../config/returns.js';
-import { objectId, optionalText, pageQuery } from '../../utils/schemas.js';
+import { objectId, optionalText, pageQuery, utr } from '../../utils/schemas.js';
 
 /** Return requests. Messages are error codes, translated by the clients. */
 
@@ -69,6 +69,8 @@ export const completeBody = z.object({
     .optional()
     .transform((v) => v || null),
 });
+
+export const outsideRefundBody = z.object({ reference: utr });
 
 export const rejectBody = z.object({
   reason: z.enum(RETURN_REJECT_REASONS, { error: 'REASON_REQUIRED' }),

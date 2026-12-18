@@ -6,7 +6,7 @@ import {
   PAYMENT_METHODS,
   STORE_CANCEL_REASONS,
 } from '../../config/orders.js';
-import { objectId, optionalText, pageQuery, text } from '../../utils/schemas.js';
+import { objectId, optionalText, pageQuery, text, utr } from '../../utils/schemas.js';
 
 /** Admin order requests. Messages are error codes, shown in the admin's language. */
 
@@ -53,6 +53,8 @@ export const adminCancelBody = z.object({
   note: optionalText(300),
   restock: z.boolean().default(true),
 });
+
+export const outsideRefundBody = z.object({ reference: utr });
 
 export const noteBody = z.object({
   text: text(NOTE_MAX_LENGTH, { required: 'NOTE_EMPTY' }),

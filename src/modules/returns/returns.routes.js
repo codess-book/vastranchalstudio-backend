@@ -78,6 +78,17 @@ adminReturnsRouter.post(
 );
 
 adminReturnsRouter.post(
+  '/:number/refunded-outside',
+  byNumber,
+  validate({ body: schemas.outsideRefundBody }),
+  async (req, res) => {
+    sendSuccess(res, {
+      data: await returns.refundedOutside(req, req.params.number, req.body),
+    });
+  },
+);
+
+adminReturnsRouter.post(
   '/:number/reject',
   byNumber,
   validate({ body: schemas.rejectBody }),

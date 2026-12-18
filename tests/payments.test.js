@@ -340,6 +340,37 @@ describe('refunds', () => {
     return { agent, number };
   }
 
+  it('lets the team record a refund they sent another way, once Razorpay refused it', async () => {
+    const owner = await signedIn(await addMember());
+    const { number } = await paidOrder();
+    const { _id } = await orderOf(number);
+    razorpay.refundFails = true;
+    await owner.post(`/api/v1/admin/orders/${_id}/cancel`).send({ reason: 'out_of_stock' });
+    await until(async () => (await orderOf(number)).payment.refund.status === 'failed');
+
+    const shown = (await owner.get(`/api/v1/admin/orders/${_id}`)).body.data;
+    expect(shown).toMatchObject({
+      paymentStatus: 'refund_due',
+      refund: { status: 'failed', attempts: 1, outside: false },
+    });
+    const done = await owner
+      .post(`/api/v1/admin/orders/${_id}/refunded-outside`)
+      .send({ reference: 'utr-4123456789' });
+    expect(done.status).toBe(200);
+    expect(done.body.data).toMatchObject({
+      paymentStatus: 'refunded',
+      refundRef: 'UTR-4123456789',
+      refund: { status: 'processed', outside: true },
+    });
+    razorpay.refundFails = false;
+    await sweepPayments();
+    expect(razorpay.refunds).toHaveLength(0);
+    const again = await owner
+      .post(`/api/v1/admin/orders/${_id}/refunded-outside`)
+      .send({ reference: 'utr-4123456789' });
+    expect(again.body.error.code).toBe('REFUND_NOT_FAILED');
+  });
+
   it('sends the money back when the shopper cancels a paid order', async () => {
     const { agent, number } = await paidOrder();
     const res = await agent.post(`${URL}/orders/${number}/cancel`).send({ reason: 'changed_mind' });

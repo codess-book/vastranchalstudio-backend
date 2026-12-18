@@ -418,6 +418,8 @@ async function detail(r) {
           reference: r.refund.reference ?? r.refund.id,
           at: r.refund.doneAt,
           attempts: r.refund.attempts,
+          // Sent by the team another way after Razorpay kept refusing.
+          outside: r.refundTo === 'original' && Boolean(r.refund.reference),
         }
       : null,
     restocked: r.restocked,
@@ -607,6 +609,54 @@ export async function reject(req, number, { reason, message }) {
   later('Return rejected email', r, async () =>
     emails.sendReturnRejectedEmail(await orderOf(r), r),
   );
+  return detail(r.toObject());
+}
+
+/**
+ * POST /admin/returns/:number/refunded-outside { reference }: Razorpay kept
+ * refusing this return's refund, so the team sent it another way (UPI /
+ * bank) and records the transaction number. Only for a refund that failed
+ * and is not being tried right now; the sweep never tries it again.
+ */
+export async function refundedOutside(req, number, { reference }) {
+  const STALE = new Date(Date.now() - 10 * 60_000);
+  const r = await withTransaction(async (session) => {
+    const updated = await Return.findOneAndUpdate(
+      {
+        number,
+        status: 'completed',
+        refundTo: 'original',
+        'refund.id': null,
+        'refund.status': 'failed',
+        $or: [{ 'refund.startedAt': null }, { 'refund.startedAt': T({ $lt: STALE }) }],
+      },
+      {
+        $set: {
+          'refund.status': 'processed',
+          'refund.reference': reference,
+          'refund.doneAt': new Date(),
+        },
+      },
+      { new: true, session },
+    );
+    if (!updated) {
+      if (!(await Return.exists({ number }).session(session))) throw notFound();
+      throw AppError.conflict(
+        'REFUND_NOT_FAILED',
+        'Only a refund Razorpay refused can be marked as sent another way',
+      );
+    }
+    await recordActivity(
+      req,
+      {
+        action: 'return.refunded_outside',
+        target: { kind: 'return', id: updated._id },
+        data: { number: updated.number, reference, amount: updated.refundAmount },
+      },
+      { session },
+    );
+    return updated;
+  });
   return detail(r.toObject());
 }
 
