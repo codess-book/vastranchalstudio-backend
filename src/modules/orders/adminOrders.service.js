@@ -18,6 +18,7 @@ import { getSettings } from '../settings/settings.service.js';
 import { refundInBackground } from '../payments/payment.service.js';
 import { returnStock } from './orderEffects.js';
 import { OPEN_RETURN_STATUSES } from '../../config/returns.js';
+import { issueInvoice, invoiceView } from './invoice.service.js';
 import { Order } from './order.model.js';
 import { countCustomerReturns, returnsByOrder, returnsOfOrder } from '../returns/return.service.js';
 import {
@@ -269,6 +270,7 @@ async function adminOrder(req, order) {
     paidAt: o.payment.paidAt,
     courier: o.courier?.trackingId ? o.courier : null,
     deliveredAt: o.deliveredAt,
+    invoice: invoiceView(o),
     cancel: o.cancellation?.at
       ? {
           by: o.cancellation.by?.kind === 'customer' ? 'customer' : 'store',
@@ -346,12 +348,14 @@ async function moveOne(req, id, to, extra = {}) {
   const result = await withTransaction(async (session) => {
     const current = await findVisible(id, session);
     if (current.status !== from) return { current, moved: null };
-    const moved = await Order.findOneAndUpdate(
+    let moved = await Order.findOneAndUpdate(
       { _id: current._id, status: from },
       moveUpdate(req, to, extra, current),
       { new: true, session },
     );
     if (!moved) return { current, moved: null };
+    // Handed to the courier: the tax invoice gets its number now.
+    if (to === 'shipped') moved = await issueInvoice(moved, session);
     await recordActivity(
       req,
       {

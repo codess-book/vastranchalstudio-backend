@@ -12,6 +12,7 @@ import * as razorpay from '../payments/razorpay.js';
 import { getSettings } from '../settings/settings.service.js';
 import { notifyTeam } from '../notifications/notification.service.js';
 import { sendOrderCancelledEmail } from './orderEmails.js';
+import { invoiceView } from './invoice.service.js';
 import { Order } from './order.model.js';
 import { announceOrder, returnStock, stockAlerts, takeStock } from './orderEffects.js';
 import { priceBag } from './pricing.service.js';
@@ -66,6 +67,7 @@ export function shopperOrder(order, { deliveryDays } = {}) {
       : null,
     courier: o.courier?.trackingId ? o.courier : null,
     deliveredAt: o.deliveredAt,
+    invoice: invoiceView(o),
     estimatedDelivery:
       deliveryDays && !['delivered', 'cancelled', 'expired'].includes(o.status)
         ? deliveryWindow(o.createdAt, deliveryDays)

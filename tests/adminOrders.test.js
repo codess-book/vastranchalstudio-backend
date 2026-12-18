@@ -5,6 +5,7 @@ import { Activity } from '../src/modules/activity/activity.model.js';
 import { Customer } from '../src/modules/account/customer.model.js';
 import { Category } from '../src/modules/catalog/category.model.js';
 import { Product } from '../src/modules/catalog/product.model.js';
+import { financialYear } from '../src/modules/orders/invoice.service.js';
 import { Order } from '../src/modules/orders/order.model.js';
 import { Settings } from '../src/modules/settings/settings.model.js';
 import { clearOutbox, outbox } from '../src/services/email/index.js';
@@ -150,6 +151,40 @@ describe('admin orders list', () => {
     const res = await owner.get(`${ADMIN}/orders?status=`);
     expect(res.body.data.items).toEqual([]);
     expect((await owner.get(`${ADMIN}/orders/${o._id}`)).status).toBe(404);
+  });
+});
+
+describe('tax invoices', () => {
+  it('numbers invoices one after another in the financial year, when the parcel ships', async () => {
+    const priya = await shopper();
+    const a = await placeOrder(priya);
+    const b = await placeOrder(priya);
+    const owner = await team();
+    const ship = async (order) => {
+      for (const to of ['confirmed', 'packed']) {
+        await owner.post(`${ADMIN}/orders/${order._id}/status`).send({ to });
+      }
+      return owner
+        .post(`${ADMIN}/orders/${order._id}/status`)
+        .send({ to: 'shipped', courier: 'Delhivery', trackingId: 'DL123456' });
+    };
+    expect((await owner.get(`${ADMIN}/orders/${a._id}`)).body.data.invoice).toBeNull();
+    const fy = financialYear().label;
+    const first = (await ship(b)).body.data.invoice;
+    const second = (await ship(a)).body.data.invoice;
+    expect(first.number).toBe(`VS/${fy}/00001`);
+    expect(second.number).toBe(`VS/${fy}/00002`);
+    expect(first.seller).toMatchObject({ name: expect.any(String) });
+    // Moving on later never changes the number; the shopper sees the same one.
+    await owner.post(`${ADMIN}/orders/${b._id}/status`).send({ to: 'out_for_delivery' });
+    const mine = await priya.agent.get(`${ACCOUNT}/orders/${b.number}`);
+    expect(mine.body.data.invoice.number).toBe(`VS/${fy}/00001`);
+  });
+
+  it('starts a new series each April (Indian financial year)', () => {
+    expect(financialYear(new Date('2026-12-18T10:00:00Z')).label).toBe('26-27');
+    expect(financialYear(new Date('2027-03-31T19:00:00Z')).label).toBe('27-28'); // 00:30 on 1 April in India
+    expect(financialYear(new Date('2027-03-31T10:00:00Z')).label).toBe('26-27');
   });
 });
 

@@ -155,6 +155,17 @@ const orderSchema = new Schema(
       trackingId: { type: String, default: null },
     },
     deliveredAt: { type: Date, default: null },
+    // The tax invoice, given when the parcel ships (invoice.service.js): its
+    // number in the year's series, the date, and the seller as it was then.
+    invoice: {
+      number: { type: String, default: null },
+      date: { type: Date, default: null },
+      seller: {
+        name: { type: String, default: null },
+        gstin: { type: String, default: null },
+        address: { type: Object, default: null },
+      },
+    },
     notes: { type: [noteSchema], default: [] },
     // Online payments not finished by then give their stock back.
     holdUntil: { type: Date, default: null },
@@ -184,5 +195,9 @@ orderSchema.index(
   { partialFilterExpression: { 'payment.gatewayOrderId': { $type: 'string' } } },
 );
 orderSchema.index({ 'payment.status': 1, 'payment.method': 1 });
+orderSchema.index(
+  { 'invoice.number': 1 },
+  { unique: true, partialFilterExpression: { 'invoice.number': { $type: 'string' } } },
+);
 
 export const Order = mongoose.model('Order', orderSchema);
