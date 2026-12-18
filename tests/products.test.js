@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Category } from '../src/modules/catalog/category.model.js';
 import { Product } from '../src/modules/catalog/product.model.js';
 import { StockAlert } from '../src/modules/catalog/stockAlert.model.js';
+import { clearOutbox, outbox } from '../src/services/email/index.js';
 import { storage } from '../src/services/media/index.js';
 import { addMember, photo, signedIn } from './helpers/admin.js';
 
@@ -288,9 +289,10 @@ describe('stock and waiting shoppers', () => {
 
   it('marks shoppers as told only once stock is back', async () => {
     await StockAlert.create([
-      { product: product._id, size: 'S' },
-      { product: product._id, size: 'S' },
+      { product: product._id, size: 'S', phone: '9876543210', email: 'asha@mail.test' },
+      { product: product._id, size: 'S', phone: '9123456780' },
     ]);
+    clearOutbox();
     const notify = (size) =>
       manager.post('/api/v1/admin/stock-alerts/notify').send({ productId: product.id, size });
 
@@ -299,7 +301,14 @@ describe('stock and waiting shoppers', () => {
       { _id: product._id, 'sizes.size': 'S' },
       { $set: { 'sizes.$.stock': 2 } },
     );
-    expect((await notify('S')).body.data).toEqual({ notified: 2 });
+    const told = (await notify('S')).body.data;
+    expect(told).toMatchObject({ notified: 2, emailed: 1 });
+    // WhatsApp needs a person to press Send: one ready-made chat per shopper.
+    expect(told.whatsapp.map((w) => w.phone).sort()).toEqual(['9123456780', '9876543210']);
+    expect(decodeURIComponent(told.whatsapp[0].link)).toContain('is back in stock');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(outbox.map((m) => m.to)).toEqual(['asha@mail.test']);
+    expect(outbox[0].subject).toContain('Back in stock');
     expect((await notify('S')).body.error.code).toBe('NO_ONE_WAITING');
 
     const data = (await manager.get('/api/v1/admin/stock')).body.data;

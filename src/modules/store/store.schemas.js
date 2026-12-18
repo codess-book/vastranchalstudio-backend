@@ -6,7 +6,7 @@ import {
   SORTS,
   STORE_PAGE_SIZE,
 } from '../../config/store.js';
-import { optionalText, phone, text } from '../../utils/schemas.js';
+import { optionalText, phone, text, email } from '../../utils/schemas.js';
 
 /*
  * What the shop website sends. Shoppers' links get shared and edited by
@@ -69,6 +69,11 @@ export const reviewBody = z.object({
 export const stockAlertBody = z.object({
   size: text(20, { required: 'SIZE_REQUIRED' }),
   phone,
+  // Optional: with it the shopper is emailed by itself when the size is back.
+  email: z
+    .union([z.literal(''), email])
+    .optional()
+    .transform((v) => v || null),
 });
 
 export const couponCheckBody = z.object({

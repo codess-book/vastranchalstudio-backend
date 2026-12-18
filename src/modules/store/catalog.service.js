@@ -388,7 +388,7 @@ export async function submitReview(slug, body) {
 /* ---------- Back-in-stock alerts ---------- */
 
 /** POST /store/products/:slug/stock-alerts: one waiting request per phone and size. */
-export async function subscribeStockAlert(slug, { size, phone }) {
+export async function subscribeStockAlert(slug, { size, phone, email }) {
   const p = await liveProduct(slug);
   const entry = p.sizes.find((s) => s.size === size);
   if (!entry) {
@@ -401,7 +401,11 @@ export async function subscribeStockAlert(slug, { size, phone }) {
   }
   await StockAlert.updateOne(
     { product: p._id, size, phone, notifiedAt: null },
-    { $setOnInsert: { product: p._id, size, phone, notifiedAt: null } },
+    {
+      $setOnInsert: { product: p._id, size, phone, notifiedAt: null },
+      // Asking again with an email adds it to the same request.
+      ...(email && { $set: { email } }),
+    },
     { upsert: true },
   );
   return { subscribed: true };

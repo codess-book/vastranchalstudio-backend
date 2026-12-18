@@ -7,6 +7,11 @@ import { unitsSold } from '../orders/orderStats.js';
 import { AdminUser } from '../admin/adminUser.model.js';
 import { Product } from './product.model.js';
 import { StockAlert } from './stockAlert.model.js';
+import { env } from '../../config/env.js';
+import { logger } from '../../config/logger.js';
+import { sendEmail } from '../../services/email/index.js';
+import { escape, layout } from '../../services/email/layout.js';
+import { getSettings } from '../settings/settings.service.js';
 
 const SALES_DAYS = 30;
 const ROLE_NAMES = { super_admin: 'Owner', manager: 'Manager', staff: 'Staff' };
@@ -138,31 +143,82 @@ export async function setSizeStock(req, productId, { size, stock }) {
   };
 }
 
+/** "Back in stock" email, English with a Hindi part. */
+function backInStockEmail({ to, product, size, link, store }) {
+  return sendEmail({
+    to,
+    subject: `Back in stock: ${product.name} (${size}) — ${store}`,
+    text: [
+      'Good news!',
+      '',
+      `${product.name} in size ${size} is back in stock at ${store}. Restocks sell fast, so grab yours soon:`,
+      link,
+      '',
+      '— हिंदी में —',
+      `ख़ुशख़बरी! ${product.name} साइज़ ${size} फिर से स्टॉक में है। जल्दी ख़रीदें: ${link}`,
+    ].join('\n'),
+    html: layout({
+      heading: 'Back in stock!',
+      paragraphs: [
+        `<strong>${escape(product.name)}</strong> in size <strong>${escape(size)}</strong> is back. Restocks sell fast, so grab yours soon.`,
+      ],
+      button: { href: link, label: 'Shop it now' },
+      after: ['You asked us to tell you. This is the only email about it.'],
+      hindi: [`ख़ुशख़बरी! ${escape(product.name)} साइज़ ${escape(size)} फिर से स्टॉक में है।`],
+      footer: `${escape(store)} · you asked to be told when this size is back.`,
+    }),
+  });
+}
+
 /**
- * Marks everyone waiting for a size as told.
- * TODO(whatsapp): send each of them the approved WhatsApp template with the
- * product link (third-party step); until then nothing is sent to shoppers.
+ * Tells everyone waiting for a size that it's back. Those who left an email
+ * get one now, by itself. Sending WhatsApp messages automatically needs the
+ * WhatsApp Business API (a paid third-party with approved templates), so for
+ * WhatsApp the answer carries one ready-made chat link per shopper: the team
+ * taps each and presses Send. Everyone is marked as told.
  */
 export async function notifyWaiting(req, { productId, size }) {
   const open = { product: productId, size, notifiedAt: null };
   const count = await StockAlert.countDocuments(open);
   if (count === 0) throw AppError.notFound('NO_ONE_WAITING', 'Nobody is waiting for this size');
 
-  const product = await Product.findById(productId, 'sizes').lean();
+  const product = await Product.findById(productId, 'name slug sizes').lean();
   const stock = product?.sizes.find((s) => s.size === size)?.stock ?? 0;
   if (stock === 0) {
     throw AppError.conflict('STOCK_NEEDED_FIRST', 'Add stock before telling shoppers');
   }
 
+  const people = await StockAlert.find(open, 'phone email').lean();
   const now = new Date();
-  await StockAlert.updateMany(open, {
-    notifiedAt: now,
-    notifiedBy: new mongoose.Types.ObjectId(req.admin.id),
-  });
+  await StockAlert.updateMany(
+    { _id: mongoose.trusted({ $in: people.map((p) => p._id) }) },
+    { notifiedAt: now, notifiedBy: new mongoose.Types.ObjectId(req.admin.id) },
+  );
   await recordActivity(req, {
     action: 'stock.shoppers_notified',
     target: { kind: 'product', id: product._id },
-    data: { size, count },
+    data: { size, count: people.length },
   });
-  return { notified: count };
+
+  const { store } = await getSettings();
+  const link = `${env.clientUrl}/products/${product.slug}`;
+  const message = `Good news! ${product.name} in size ${size} is back in stock at ${store.name}. Shop it before it sells out again: ${link}`;
+  const withEmail = people.filter((p) => p.email);
+  Promise.allSettled(
+    withEmail.map((p) => backInStockEmail({ to: p.email, product, size, link, store: store.name })),
+  ).then((results) => {
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    if (failed)
+      logger.error({ failed, product: product.slug, size }, 'Some back-in-stock emails failed');
+  });
+  return {
+    notified: people.length,
+    emailed: withEmail.length,
+    whatsapp: people
+      .filter((p) => p.phone)
+      .map((p) => ({
+        phone: p.phone,
+        link: `https://wa.me/91${p.phone}?text=${encodeURIComponent(message)}`,
+      })),
+  };
 }
