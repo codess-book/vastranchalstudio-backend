@@ -130,7 +130,7 @@ if (!parsed.success) {
     .join('\n');
   // eslint-disable-next-line no-console
   console.error(`\nInvalid environment configuration:\n${issues}\n`);
-  process.exit(1);
+  setTimeout(() => process.exit(1), 1500);
 }
 
 const cfg = parsed.data;

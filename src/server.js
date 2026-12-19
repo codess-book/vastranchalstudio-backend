@@ -66,6 +66,7 @@ process.on('uncaughtException', (err) => {
 });
 
 start().catch((err) => {
-  logger.fatal({ err }, 'Failed to start server');
-  process.exit(1);
+  // eslint-disable-next-line no-console
+  console.error('STARTUP FAILED:', err);
+  setTimeout(() => process.exit(1), 1500);
 });
