@@ -9,7 +9,7 @@ import { escape, layout } from '../../services/email/layout.js';
 const FOOTER = 'Vastranchal Studio · you get this because you have an account with us.';
 const firstName = (name) => name.split(' ')[0];
 
-export function sendVerifyEmail({ to, name, token, hours }) {
+export function sendVerifyEmail({ to, name, token, hours, code, minutes }) {
   const link = `${env.clientUrl}/verify-email#${token}`;
   const first = firstName(name);
 
@@ -19,14 +19,17 @@ export function sendVerifyEmail({ to, name, token, hours }) {
     'Welcome to Vastranchal Studio! Please confirm this is your email:',
     link,
     '',
+    `Or type this code on our website: ${code} (works for ${minutes} minutes).`,
+    '',
     `The link works for ${hours} hours. It keeps your account safe and makes sure`,
-    'your order updates reach you.',
+    'your order updates reach you. Never share the code with anyone.',
     '',
     'Didn’t make an account with us? Just ignore this email.',
     '',
     '— हिंदी में —',
     `नमस्ते ${first},`,
     'Vastranchal Studio में आपका स्वागत है! ऊपर दिए लिंक से पक्का करें कि यह आपका ईमेल है।',
+    `या वेबसाइट पर यह कोड डालें: ${code} (${minutes} मिनट तक चलेगा)। कोड किसी को न बताएं।`,
     `लिंक ${hours} घंटे तक चलेगा। इससे आपका अकाउंट सुरक्षित रहता है और ऑर्डर की ख़बर आप तक पहुँचती है।`,
     'आपने अकाउंट नहीं बनाया? इस ईमेल को छोड़ दें।',
   ].join('\n');
@@ -35,21 +38,29 @@ export function sendVerifyEmail({ to, name, token, hours }) {
     heading: `Welcome, ${escape(first)}`,
     paragraphs: [
       'Please confirm this is your email, so your account stays safe and your order updates reach you.',
+      `Type this code on our website (works for ${minutes} minutes):`,
+      `<span style="display:inline-block;padding:12px 22px;background:#f6f1ea;font-size:28px;font-weight:bold;letter-spacing:8px;color:#211915">${code}</span>`,
+      'Or just tap this button:',
     ],
     button: { href: link, label: 'Confirm my email' },
     after: [
-      `The link works for ${hours} hours.`,
+      `The button works for ${hours} hours. Never share the code with anyone, not even us.`,
       'Didn’t make an account with us? Just ignore this email.',
     ],
     hindi: [
       `नमस्ते ${escape(first)}, Vastranchal Studio में आपका स्वागत है!`,
-      `ऊपर दिए बटन से पक्का करें कि यह आपका ईमेल है। लिंक ${hours} घंटे तक चलेगा।`,
+      `वेबसाइट पर ऊपर दिया कोड डालें (${minutes} मिनट तक चलेगा), या बटन दबाएं (${hours} घंटे तक चलेगा)। कोड किसी को न बताएं।`,
       'आपने अकाउंट नहीं बनाया? इस ईमेल को छोड़ दें।',
     ],
     footer: FOOTER,
   });
 
-  return sendEmail({ to, subject: 'Confirm your email for Vastranchal Studio', text, html });
+  return sendEmail({
+    to,
+    subject: `${code} is your Vastranchal Studio code: confirm your email`,
+    text,
+    html,
+  });
 }
 
 export function sendPasswordResetEmail({ to, name, token, minutes }) {

@@ -72,6 +72,13 @@ export const verifyEmailBody = z.object({
     .max(100, 'VERIFY_LINK_INVALID'),
 });
 
+export const verifyCodeBody = z.object({
+  code: z
+    .string({ error: 'VERIFY_CODE_WRONG' })
+    .trim()
+    .regex(/^\d{6}$/, 'VERIFY_CODE_WRONG'),
+});
+
 export const forgotPasswordBody = z.object({ email });
 
 export const resetPasswordBody = z.object({

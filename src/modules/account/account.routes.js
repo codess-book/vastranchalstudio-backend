@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authLimiter, loginLimiter } from '../../middlewares/rateLimiter.js';
+import { authLimiter, codeLimiter, loginLimiter } from '../../middlewares/rateLimiter.js';
 import { loadCustomer, requireCustomer } from '../../middlewares/requireCustomer.js';
 import { shopOrigin } from '../../middlewares/shopOrigin.js';
 import { validate } from '../../middlewares/validate.js';
@@ -126,6 +126,16 @@ accountRouter.post('/me/email/verify', authLimiter, async (req, res) => {
     data: await account.sendEmailVerification(req.customer, { resend: true }),
   });
 });
+
+// The 6-digit code from the same email, typed at checkout or on the account page.
+accountRouter.post(
+  '/me/email/verify/code',
+  codeLimiter,
+  validate({ body: schemas.verifyCodeBody }),
+  async (req, res) => {
+    sendSuccess(res, { data: signedIn(await account.verifyEmailCode(req.customer, req.body)) });
+  },
+);
 
 accountRouter.post(
   '/me/password',

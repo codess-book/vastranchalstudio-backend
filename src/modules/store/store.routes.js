@@ -9,6 +9,7 @@ import * as catalog from './catalog.service.js';
 import * as content from './content.service.js';
 import * as schemas from './store.schemas.js';
 import * as seo from './seo.service.js';
+import { pincodeInfo } from './pincode.service.js';
 import * as info from './storeInfo.service.js';
 
 const bySlug = validate({ params: schemas.slugParams });
@@ -37,6 +38,15 @@ storeRouter.get('/share/products/:slug', bySlug, async (req, res) => {
 storeRouter.get('/settings', async (_req, res) => {
   sendSuccess(res, { data: await info.storeSettings() });
 });
+
+// City and state for the address form.
+storeRouter.get(
+  '/pincodes/:pincode',
+  validate({ params: schemas.pincodeParams }),
+  async (req, res) => {
+    sendSuccess(res, { data: await pincodeInfo(req.params.pincode) });
+  },
+);
 
 storeRouter.get('/coupons', async (_req, res) => {
   sendSuccess(res, { data: await info.bagCoupons() });

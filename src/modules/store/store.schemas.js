@@ -6,7 +6,7 @@ import {
   SORTS,
   STORE_PAGE_SIZE,
 } from '../../config/store.js';
-import { optionalText, phone, text, email } from '../../utils/schemas.js';
+import { optionalText, phone, pincode, text, email } from '../../utils/schemas.js';
 
 /*
  * What the shop website sends. Shoppers' links get shared and edited by
@@ -51,6 +51,8 @@ export const suggestQuery = z.object({ q: z.string().trim().max(100).catch('').d
 
 const slug = z.string().trim().max(80);
 export const slugParams = z.object({ slug });
+
+export const pincodeParams = z.object({ pincode });
 
 export const reviewsQuery = z.object({
   page: z.coerce.number().int().min(1).max(1000).catch(1).default(1),

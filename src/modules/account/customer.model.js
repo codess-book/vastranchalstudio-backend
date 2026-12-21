@@ -69,10 +69,13 @@ const customerSchema = new Schema(
       validate: [(list) => list.length <= MAX_ADDRESSES, 'ADDRESS_LIMIT'],
     },
     wishlist: { type: [wishlistItemSchema], default: [] },
-    // The "confirm your email" link sent after sign-up.
+    // The "confirm your email" email: a link, and a 6-digit code to type at checkout.
     emailVerify: {
       tokenHash: { type: String, select: false },
       expiresAt: { type: Date },
+      codeHash: { type: String, select: false },
+      codeExpiresAt: { type: Date },
+      codeTries: { type: Number },
       sentAt: { type: Date },
     },
     passwordReset: {

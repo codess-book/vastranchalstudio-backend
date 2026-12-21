@@ -31,6 +31,9 @@ export const adminLimiter = rateLimit({ ...options, windowMs: FIFTEEN_MINUTES, l
 /** Password, invite and OTP routes, per address. */
 export const authLimiter = rateLimit({ ...options, windowMs: FIFTEEN_MINUTES, limit: 10 });
 
+/** Typing an emailed code, per address (each code also stops after 5 wrong tries). */
+export const codeLimiter = rateLimit({ ...options, windowMs: FIFTEEN_MINUTES, limit: 30 });
+
 /**
  * Sign-in, per address: only failed tries count, so a shop where several
  * people sign in from one connection is never blocked by its own team.

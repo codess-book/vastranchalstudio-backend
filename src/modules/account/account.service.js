@@ -1,7 +1,14 @@
 import mongoose from 'mongoose';
 import { logger } from '../../config/logger.js';
 import { AppError } from '../../utils/AppError.js';
-import { hashPassword, hashToken, newToken, verifyPassword } from '../../utils/crypto.js';
+import {
+  hashCode,
+  hashPassword,
+  hashToken,
+  newCode,
+  newToken,
+  verifyPassword,
+} from '../../utils/crypto.js';
 import { createLockout } from '../../utils/lockout.js';
 import { withTransaction } from '../../utils/transaction.js';
 import { verifyGoogleCredential } from '../../services/google/index.js';
@@ -17,6 +24,9 @@ const RESET_EVERY_MS = 60_000;
 export const VERIFY_HOURS = 24;
 /** One "confirm your email" email a minute per person. */
 const VERIFY_EVERY_MS = 60_000;
+/** The code in that email: short, so it lives short and allows few tries. */
+export const CODE_MINUTES = 15;
+const CODE_TRIES = 5;
 
 const lockout = createLockout(CustomerLoginAttempt);
 
@@ -237,9 +247,10 @@ export async function googleSignIn({ credential }) {
 }
 
 /**
- * Emails the "confirm your email" link (after sign-up, or when the shopper
- * asks again). Never fails the request: a mail problem is only logged.
- * Throws VERIFY_EMAIL_TOO_SOON when asked again within a minute.
+ * Emails the "confirm your email" link and code (after sign-up, or when the
+ * shopper asks). A mail problem never fails a sign-up; a shopper who asked
+ * and is waiting for the code is told (VERIFY_EMAIL_NOT_SENT) and may ask
+ * again at once. Throws VERIFY_EMAIL_TOO_SOON within a minute of the last.
  */
 export async function sendEmailVerification(customer, { resend = false } = {}) {
   if (customer.emailVerifiedAt) return { sent: false, verified: true };
@@ -253,9 +264,13 @@ export async function sendEmailVerification(customer, { resend = false } = {}) {
   }
 
   const token = newToken();
+  const code = newCode();
   customer.emailVerify = {
     tokenHash: hashToken(token),
     expiresAt: new Date(Date.now() + VERIFY_HOURS * 3_600_000),
+    codeHash: hashCode(code, customer.id),
+    codeExpiresAt: new Date(Date.now() + CODE_MINUTES * 60_000),
+    codeTries: 0,
     sentAt: new Date(),
   };
   await customer.save();
@@ -265,9 +280,16 @@ export async function sendEmailVerification(customer, { resend = false } = {}) {
       name: customer.name,
       token,
       hours: VERIFY_HOURS,
+      code,
+      minutes: CODE_MINUTES,
     });
   } catch (err) {
     logger.error({ err, customerId: customer.id }, 'Verify email failed');
+    if (resend) {
+      customer.emailVerify = undefined;
+      await customer.save();
+      throw new AppError(502, 'VERIFY_EMAIL_NOT_SENT', 'The email could not be sent');
+    }
   }
   return { sent: true };
 }
@@ -286,4 +308,32 @@ export async function verifyEmail({ token }) {
   customer.emailVerify = undefined;
   await customer.save();
   return customer;
+}
+
+/**
+ * The 6-digit code from the email, typed while signed in. Each try is counted
+ * before the code is compared, so tries sent at the same moment can't get past
+ * the limit; after 5 wrong ones only a new email helps.
+ */
+export async function verifyEmailCode(customer, { code }) {
+  if (customer.emailVerifiedAt) return customer;
+  const tried = await Customer.findOneAndUpdate(
+    {
+      _id: customer._id,
+      'emailVerify.codeExpiresAt': mongoose.trusted({ $gt: new Date() }),
+      'emailVerify.codeTries': mongoose.trusted({ $lt: CODE_TRIES }),
+    },
+    { $inc: { 'emailVerify.codeTries': 1 } },
+    { returnDocument: 'after' },
+  ).select('+emailVerify.codeHash');
+  if (!tried?.emailVerify?.codeHash) {
+    throw AppError.badRequest('VERIFY_CODE_EXPIRED', 'Ask for a new code', { field: 'code' });
+  }
+  if (tried.emailVerify.codeHash !== hashCode(code, customer.id)) {
+    throw AppError.badRequest('VERIFY_CODE_WRONG', 'This code is not right', { field: 'code' });
+  }
+  tried.emailVerifiedAt = new Date();
+  tried.emailVerify = undefined;
+  await tried.save();
+  return tried;
 }

@@ -1,5 +1,13 @@
-import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  scrypt as scryptCallback,
+  timingSafeEqual,
+} from 'node:crypto';
 import { promisify } from 'node:util';
+import { env } from '../config/env.js';
 
 const scrypt = promisify(scryptCallback);
 
@@ -47,3 +55,13 @@ export const newToken = () => randomBytes(32).toString('base64url');
 
 /** What is stored instead of the token itself. */
 export const hashToken = (token) => createHash('sha256').update(String(token)).digest('hex');
+
+/** A 6-digit code to type from an email. */
+export const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
+
+/**
+ * What is stored instead of the code. Keyed with a server secret and tied to
+ * its owner: a plain hash of six digits could be reversed by trying them all.
+ */
+export const hashCode = (code, ownerId) =>
+  createHmac('sha256', env.jwt.accessSecret).update(`email-code:${ownerId}:${code}`).digest('hex');

@@ -472,7 +472,7 @@ describe('confirm your email', () => {
     expect(user.emailVerified).toBe(false);
     expect(outbox).toHaveLength(1);
     expect(outbox[0].to).toBe('priya@mail.test');
-    expect(outbox[0].subject).toContain('Confirm your email');
+    expect(outbox[0].subject).toContain('confirm your email');
     expect(outbox[0].text).toContain('http://localhost:5173/verify-email#');
     expect(outbox[0].text).toContain('नमस्ते Priya');
 
@@ -518,6 +518,61 @@ describe('confirm your email', () => {
     const done = await agent.post(`${URL}/me/email/verify`);
     expect(done.body.data).toEqual({ sent: false, verified: true });
     expect(outbox).toHaveLength(2);
+  });
+
+  const codeFrom = (mail) => mail.text.match(/code on our website: (\d{6})/)[1];
+  const typeCode = (agent, code) => agent.post(`${URL}/me/email/verify/code`).send({ code });
+  const otherCode = (code) => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
+
+  it('confirms with the 6-digit code from the email, and stores no plain code', async () => {
+    const { agent } = await signUp();
+    const code = codeFrom(outbox[0]);
+    expect(outbox[0].html).toContain(code);
+    const stored = await Customer.findOne().select('+emailVerify.codeHash').lean();
+    expect(JSON.stringify(stored)).not.toContain(`"${code}"`);
+
+    const wrong = await typeCode(agent, otherCode(code));
+    expect(wrong.status).toBe(400);
+    expect(codeOf(wrong)).toBe('VERIFY_CODE_WRONG');
+
+    const right = await typeCode(agent, code);
+    expect(right.status).toBe(200);
+    expect(right.body.data.user.emailVerified).toBe(true);
+    expect((await agent.get(`${URL}/me`)).body.data.user.emailVerified).toBe(true);
+    // The link of the same email is finished too.
+    const link = await shop()
+      .post(`${URL}/email/verify`)
+      .send({ token: tokenFrom(outbox[0]) });
+    expect(codeOf(link)).toBe('VERIFY_LINK_INVALID');
+  });
+
+  it('stops a code after 5 wrong tries, even sent at once; a new email works', async () => {
+    const { agent } = await signUp();
+    const code = codeFrom(outbox[0]);
+    const tries = await Promise.all(
+      Array.from({ length: 8 }, () => typeCode(agent, otherCode(code))),
+    );
+    expect(tries.filter((r) => codeOf(r) === 'VERIFY_CODE_WRONG')).toHaveLength(5);
+    expect(codeOf(await typeCode(agent, code))).toBe('VERIFY_CODE_EXPIRED');
+
+    await Customer.updateOne({}, { 'emailVerify.sentAt': new Date(Date.now() - 61_000) });
+    await agent.post(`${URL}/me/email/verify`);
+    expect((await typeCode(agent, codeFrom(outbox[1]))).status).toBe(200);
+  });
+
+  it('refuses an old code, a code of another shopper, and a signed-out try', async () => {
+    const { agent } = await signUp();
+    const code = codeFrom(outbox[0]);
+    const other = await signUp({ email: 'neha@mail.test' });
+    if (codeFrom(outbox[1]) !== code) {
+      expect(codeOf(await typeCode(other.agent, code))).toBe('VERIFY_CODE_WRONG');
+    }
+    expect((await typeCode(shop(), code)).status).toBe(401);
+    await Customer.updateOne(
+      { email: 'priya@mail.test' },
+      { 'emailVerify.codeExpiresAt': new Date(Date.now() - 1000) },
+    );
+    expect(codeOf(await typeCode(agent, code))).toBe('VERIFY_CODE_EXPIRED');
   });
 
   it('refuses an expired link', async () => {
