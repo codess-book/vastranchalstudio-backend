@@ -124,3 +124,14 @@ tests/             Vitest + Supertest; setup/ starts the in-memory replica set
 each test file gets its own empty database. On Windows the installed MongoDB is used when
 present (the Windows download is ~900 MB); set `MONGOMS_SYSTEM_BINARY` to point elsewhere.
 Every endpoint ships with tests: success, refusals (with their codes) and permissions.
+
+## Backup and launch clean-up
+
+Each command asks for the database address and never reads it from `.env`.
+
+- `npm run backup`: saves the whole database to `vastranchal-backups` in your user folder and
+  checks it. The files hold customers' details: keep them private.
+- `npm run backup:restore -- "<folder>"`: puts a backup into an **empty** database.
+- `npm run launch:clean`: lists the test orders, shoppers and sample products. Nothing changes until
+  it is run with `-- --delete` and the typed confirmation. Take a backup first.
+- `ALERT_EMAIL` (hosting settings): this address gets an email when the API has an unexpected error.

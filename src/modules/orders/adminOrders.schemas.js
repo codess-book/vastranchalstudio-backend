@@ -4,6 +4,7 @@ import {
   NOTE_MAX_LENGTH,
   ORDER_FLOW,
   PAYMENT_METHODS,
+  PARCEL_BACK_REASONS,
   STORE_CANCEL_REASONS,
 } from '../../config/orders.js';
 import { objectId, optionalText, pageQuery, text, utr } from '../../utils/schemas.js';
@@ -49,7 +50,9 @@ export const bulkAdvanceBody = z.object({
 });
 
 export const adminCancelBody = z.object({
-  reason: z.enum(STORE_CANCEL_REASONS, { error: 'CANCEL_REASON_REQUIRED' }),
+  reason: z.enum([...STORE_CANCEL_REASONS, ...PARCEL_BACK_REASONS], {
+    error: 'CANCEL_REASON_REQUIRED',
+  }),
   note: optionalText(300),
   restock: z.boolean().default(true),
 });

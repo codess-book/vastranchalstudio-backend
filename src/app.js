@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
+import { clientIp } from './middlewares/clientIp.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { notFound } from './middlewares/notFound.js';
 import { apiLimiter } from './middlewares/rateLimiter.js';
@@ -21,6 +22,7 @@ export function createApp() {
   // Behind the hosting platform's proxy: needed for real client IPs (rate
   // limiting) and for secure cookies over the proxy's HTTPS.
   if (env.isProd) app.set('trust proxy', 1);
+  if (env.behindCloudflare) app.use(clientIp);
 
   // Request id + structured request logs. Health checks are not logged.
   app.use(

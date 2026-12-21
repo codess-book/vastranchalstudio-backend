@@ -77,6 +77,11 @@ const schema = z
     BREVO_API_KEY: optionalString,
     EMAIL_FROM: z.string().default('Vastranchal Studio <no-reply@vastranchalstudio.com>'),
 
+    // Where "something broke on the live site" emails go (services/alerts.js). Empty = off.
+    ALERT_EMAIL: optionalString.pipe(z.email().optional()),
+    // Set by Render itself on its servers.
+    RENDER: optionalString,
+
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
@@ -187,5 +192,7 @@ export const env = Object.freeze({
     brevoApiKey: cfg.BREVO_API_KEY,
   }),
 
+  alertEmail: cfg.ALERT_EMAIL,
+  behindCloudflare: cfg.RENDER === 'true',
   logLevel: cfg.LOG_LEVEL,
 });

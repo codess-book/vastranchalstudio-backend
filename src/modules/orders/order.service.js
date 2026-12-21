@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { logger } from '../../config/logger.js';
-import { SHOPPER_CANCELLABLE } from '../../config/orders.js';
+import { PARCEL_BACK_REASONS, SHOPPER_CANCELLABLE } from '../../config/orders.js';
 import { AppError } from '../../utils/AppError.js';
 import { paginate } from '../../utils/pagination.js';
 import { withTransaction } from '../../utils/transaction.js';
@@ -63,7 +63,16 @@ export function shopperOrder(order, { deliveryDays } = {}) {
     address: o.address,
     history: o.history.map((h) => ({ status: h.status, at: h.at, by: h.by.kind })),
     cancellation: o.cancellation?.at
-      ? { reason: o.cancellation.reason, at: o.cancellation.at, by: o.cancellation.by?.kind }
+      ? {
+          // The store's own reason ("suspected fake") is for the team only.
+          reason:
+            o.cancellation.by?.kind === 'customer' ||
+            PARCEL_BACK_REASONS.includes(o.cancellation.reason)
+              ? o.cancellation.reason
+              : null,
+          at: o.cancellation.at,
+          by: o.cancellation.by?.kind,
+        }
       : null,
     courier: o.courier?.trackingId ? o.courier : null,
     deliveredAt: o.deliveredAt,

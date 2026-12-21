@@ -314,6 +314,43 @@ describe('the store cancels an order', () => {
     expect(await stockOf('cotton-kurta')).toBe(10);
   });
 
+  it('closes a parcel that came back, but only after it shipped and with its own reason', async () => {
+    const priya = await shopper();
+    const order = await placeOrder(priya);
+    const owner = await team();
+    const close = (reason, extra = {}) =>
+      owner.post(`${ADMIN}/orders/${order._id}/cancel`).send({ reason, ...extra });
+    expect(codeOf(await close('refused'))).toBe('ORDER_CANT_CANCEL');
+
+    await Order.updateOne({ _id: order._id }, { status: 'out_for_delivery' });
+    expect(codeOf(await close('out_of_stock'))).toBe('ORDER_CANT_CANCEL');
+    clearOutbox();
+    const res = await close('refused', { note: 'Did not open the door' });
+    expect(res.body.data).toMatchObject({
+      status: 'cancelled',
+      paymentStatus: 'not_charged',
+      cancel: { reason: 'refused', restocked: true },
+    });
+    expect(await stockOf('silk-saree')).toBe(10);
+    await tick();
+    expect(outbox[0].subject).toContain('could not be delivered');
+    expect(outbox[0].text).toContain('You have not been charged');
+    const mine = await priya.agent.get(`${ACCOUNT}/orders/${order.number}`);
+    expect(mine.body.data.cancellation.reason).toBe('refused');
+  });
+
+  it('never tells the shopper the store’s own reason', async () => {
+    const priya = await shopper();
+    const order = await placeOrder(priya);
+    const owner = await team();
+    await owner
+      .post(`${ADMIN}/orders/${order._id}/cancel`)
+      .send({ reason: 'suspected_fake', note: 'Third time' });
+    const mine = await priya.agent.get(`${ACCOUNT}/orders/${order.number}`);
+    expect(mine.body.data.cancellation).toMatchObject({ reason: null, by: 'admin' });
+    expect(JSON.stringify(mine.body.data)).not.toMatch(/suspected_fake|Third time/);
+  });
+
   it('can keep the pieces off the shelf, and never cancels a shipped order', async () => {
     const priya = await shopper();
     const keep = await placeOrder(priya);

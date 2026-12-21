@@ -5,6 +5,8 @@ import {
   MAX_NOTES,
   nextStatus,
   ORDER_FLOW,
+  PARCEL_BACK_REASONS,
+  PARCEL_BACK_STATUSES,
   STORE_CANCELLABLE,
 } from '../../config/orders.js';
 import { can, PERMISSIONS } from '../../config/permissions.js';
@@ -411,7 +413,7 @@ export async function advanceOrders(req, { ids, to }) {
         tellShopper(moved, to);
       }
     } catch (err) {
-      if (!(err instanceof AppError && err.status === 404)) throw err;
+      if (!(err instanceof AppError && err.statusCode === 404)) throw err;
     }
   }
   return { done, skipped: ids.length - done };
@@ -422,12 +424,17 @@ export async function advanceOrders(req, { ids, to }) {
  * Until the courier has it. Pieces go back to stock unless the team says
  * not to (a damaged piece). Paid online → the refund is owed (refund_due);
  * COD → nothing was charged.
+ *
+ * After it shipped, only a parcel that never reached the shopper ends this way
+ * (refused at the door, address not found, lost): same steps, its own reasons.
  */
 export async function cancelOrder(req, id, { reason, note, restock }) {
   const by = adminActor(req);
   const order = await withTransaction(async (session) => {
     const current = await findVisible(id, session);
-    if (!STORE_CANCELLABLE.includes(current.status)) {
+    const parcelBack = PARCEL_BACK_REASONS.includes(reason);
+    const from = parcelBack ? PARCEL_BACK_STATUSES : STORE_CANCELLABLE;
+    if (!from.includes(current.status)) {
       throw AppError.conflict(
         current.status === 'cancelled' ? 'ORDER_ALREADY_CANCELLED' : 'ORDER_CANT_CANCEL',
         'This order can no longer be cancelled',

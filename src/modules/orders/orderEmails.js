@@ -1,4 +1,5 @@
 import { env } from '../../config/env.js';
+import { PARCEL_BACK_REASONS } from '../../config/orders.js';
 import { sendEmail } from '../../services/email/index.js';
 import { escape, layout } from '../../services/email/layout.js';
 
@@ -121,6 +122,17 @@ export function sendOrderCancelledEmail(order) {
   const first = firstName(order.contact.name);
   const link = orderLink(order);
   const refund = order.payment.status === 'refund_due';
+  // It shipped but never reached them: say so, or "cancelled" is a surprise.
+  const back = PARCEL_BACK_REASONS.includes(order.cancellation?.reason);
+  const what = back
+    ? `Your order ${order.number} could not be delivered, so we have closed it.`
+    : `Your order ${order.number} has been cancelled.`;
+  const whatHi = back
+    ? `आपका ऑर्डर ${order.number} डिलीवर नहीं हो पाया, इसलिए हमने इसे बंद कर दिया है।`
+    : `आपका ऑर्डर ${order.number} रद्द कर दिया गया है।`;
+  const after = back
+    ? 'Still want it? Message us on WhatsApp or place the order again.'
+    : 'Questions? Just reply to this email or message us on WhatsApp.';
   const money = refund
     ? `Your refund of ${rupees(order.totals.total)} will be sent to your original payment method.`
     : 'You have not been charged.';
@@ -131,25 +143,26 @@ export function sendOrderCancelledEmail(order) {
   const text = [
     `Hi ${first},`,
     '',
-    `Your order ${order.number} has been cancelled. ${money}`,
+    `${what} ${money}`,
+    after,
     `See your order: ${link}`,
     '',
     '— हिंदी में —',
-    `नमस्ते ${first}, आपका ऑर्डर ${order.number} रद्द कर दिया गया है। ${moneyHi}`,
+    `नमस्ते ${first}, ${whatHi} ${moneyHi}`,
   ].join('\n');
 
   const html = layout({
-    heading: `Order ${escape(order.number)} cancelled`,
-    paragraphs: [`Hi ${escape(first)}, your order has been cancelled.`, money],
+    heading: `Order ${escape(order.number)} ${back ? 'not delivered' : 'cancelled'}`,
+    paragraphs: [`Hi ${escape(first)},`, escape(what), money],
     button: { href: link, label: 'View my order' },
-    after: ['Questions? Just reply to this email or message us on WhatsApp.'],
-    hindi: [`नमस्ते ${escape(first)}, आपका ऑर्डर ${escape(order.number)} रद्द कर दिया गया है।`, moneyHi],
+    after: [after],
+    hindi: [`नमस्ते ${escape(first)}, ${escape(whatHi)}`, moneyHi],
     footer: FOOTER,
   });
 
   return sendEmail({
     to: order.contact.email,
-    subject: `Order ${order.number} cancelled — Vastranchal Studio`,
+    subject: `Order ${order.number} ${back ? 'could not be delivered' : 'cancelled'} — Vastranchal Studio`,
     text,
     html,
   });

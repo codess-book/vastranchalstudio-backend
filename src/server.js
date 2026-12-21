@@ -4,6 +4,7 @@ import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { createApp } from './app.js';
 import { PAYMENT_SWEEP_MINUTES } from './config/orders.js';
 import { startPaymentSweep } from './modules/payments/payment.service.js';
+import { alertDeveloper } from './services/alerts.js';
 import { startUploadCleanup } from './services/media/cleanup.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -55,14 +56,20 @@ async function start() {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
+/** Emails the developer about a crash, waiting 5 seconds at most, then goes on. */
+function alertThen(err, next) {
+  const wait = new Promise((resolve) => setTimeout(resolve, 5000));
+  Promise.race([alertDeveloper('The server crashed and restarted', err), wait]).finally(next);
+}
+
 // A crash in unknown state is unsafe to continue from: log, then restart.
 process.on('unhandledRejection', (reason) => {
   logger.fatal({ err: reason }, 'Unhandled promise rejection');
-  shutdown('unhandledRejection', 1);
+  alertThen(reason, () => shutdown('unhandledRejection', 1));
 });
 process.on('uncaughtException', (err) => {
   logger.fatal({ err }, 'Uncaught exception');
-  process.exit(1);
+  alertThen(err, () => process.exit(1));
 });
 
 start().catch((err) => {

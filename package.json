@@ -14,7 +14,10 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "create-owner": "node scripts/create-owner.js",
-    "seed:dev": "node scripts/seed-dev.js"
+    "seed:dev": "node scripts/seed-dev.js",
+    "backup": "node scripts/backup-db.js",
+    "backup:restore": "node scripts/restore-db.js",
+    "launch:clean": "node scripts/clean-test-data.js"
   },
   "dependencies": {
     "cloudinary": "^2.11.0",

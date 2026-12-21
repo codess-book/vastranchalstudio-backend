@@ -11,7 +11,8 @@
  *   placed           a new order (COD at once; online once paid). The team
  *                    checks it (and calls big COD orders) before confirming.
  *   confirmed → packed → shipped → out_for_delivery → delivered
- *   cancelled        by the shopper (until it ships) or the team.
+ *   cancelled        by the shopper (until it ships) or the team; also a parcel
+ *                    that never reached the shopper (PARCEL_BACK_REASONS).
  *   expired          an online payment that never finished; stock went back.
  */
 export const ORDER_STATUSES = Object.freeze([
@@ -122,6 +123,13 @@ export const STORE_CANCEL_REASONS = Object.freeze([
   'suspected_fake',
   'other',
 ]);
+
+/**
+ * After it shipped: the parcel did not reach the shopper ("RTO"). The order
+ * ends as cancelled with one of these reasons, so it stops counting as a sale.
+ */
+export const PARCEL_BACK_STATUSES = Object.freeze(['shipped', 'out_for_delivery']);
+export const PARCEL_BACK_REASONS = Object.freeze(['refused', 'undelivered', 'lost']);
 
 /** Team notes on an order: never shown to the shopper. */
 export const NOTE_MAX_LENGTH = 500;

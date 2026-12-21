@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { ZodError } from 'zod';
 import { env } from '../config/env.js';
+import { alertDeveloper } from '../services/alerts.js';
 import { AppError } from '../utils/AppError.js';
 
 /** Schemas use error codes as messages: z.string().min(1, 'FIELD_REQUIRED'). */
@@ -89,6 +90,17 @@ export function errorHandler(err, req, res, _next) {
     );
   } else {
     req.log.error({ err }, 'Unhandled error');
+  }
+  // A bug, or a service we need (Razorpay, email) failing: tell the developer.
+  if (!known || known.statusCode >= 500) {
+    alertDeveloper(
+      known ? `Service problem: ${known.code}` : 'Error on the server',
+      known?.cause ?? err,
+      {
+        Request: `${req.method} ${req.originalUrl.split('?')[0]}`,
+        'Request id': req.id,
+      },
+    );
   }
 
   const error = known ?? new AppError(500, 'INTERNAL_ERROR', 'Something went wrong');
